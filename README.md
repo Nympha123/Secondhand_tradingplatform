@@ -6,6 +6,8 @@
 
 服务器负责数据与业务，客户端只做界面与交互，两者通过自定义 JSON 帧协议通信。
 
+> 组内写中期/结课报告的同学，先看 [docs/中期报告备注.md](docs/中期报告备注.md)：里面有章节与素材的对照表、模块层次、数据字典、流程图文字稿和踩坑记录，可以直接引用。
+
 ---
 
 ## 一、功能对照（任务书要求）
@@ -50,16 +52,20 @@ trade/
 │       ├── widgets.py        # 商品卡片、网格、气泡、空状态
 │       ├── login.py          # 登录 / 注册
 │       ├── main_window.py    # 主窗口
-│       ├── pages.py          # 首页 / 收藏 / 我的发布 / 个人中心
+│       ├── pages.py          # 首页 / 收藏 / 我的发布 / 个人中心 / 设置
 │       ├── dialogs.py        # 发布、详情、AI 客服
 │       └── tasks.py          # QThread 异步调用封装
+├── docs/
+│   └── 中期报告备注.md       # 组内写报告用：章节对照、模块清单、数据字典、流程图文字稿
 ├── tools/
 │   ├── bootstrap_deps.py     # 无 pip 权限时手动装 PyQt6
-│   ├── smoke_test.py         # 服务端接口测试（27 项）
-│   ├── ui_flow_test.py       # 界面全流程测试（19 项）
+│   ├── smoke_test.py         # 服务端接口测试（39 项）
+│   ├── ui_flow_test.py       # 界面全流程测试（25 项）
+│   ├── ai_route_check.py     # 用本地假模型验证 AI 链路
 │   └── ui_shot.py            # 离屏截图
-├── 启动服务器.bat
-└── 启动客户端.bat
+├── run_server.bat / run_client.bat   # ASCII 文件名，避免批处理编码问题
+├── 启动服务器.bat / 启动客户端.bat    # 中文名，内部 call 上面两个
+└── LICENSE                  # MIT
 ```
 
 ---
