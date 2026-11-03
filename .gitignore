@@ -1,0 +1,11 @@
+﻿__pycache__/
+*.pyc
+.libs/
+.pkgs/
+.tmp/
+.test-tmp/
+data/
+config.json
+*.log
+pip-*/
+.acl-repair/

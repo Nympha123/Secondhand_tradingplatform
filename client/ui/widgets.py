@@ -1,0 +1,283 @@
+﻿"""可复用的界面组件：商品卡片、网格、空状态、聊天气泡、轻提示。"""
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QColor, QPainter, QPen
+from PyQt6.QtWidgets import (QComboBox, QFrame, QGraphicsOpacityEffect, QGridLayout,
+                             QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout,
+                             QWidget)
+
+from client.ui.theme import CATEGORY_COLORS, CATEGORY_MARKS, MUTED, repolish
+
+CARD_W = 248
+CARD_H = 236
+GAP = 16
+
+
+class Combo(QComboBox):
+    """自绘下拉箭头：QSS 去掉原生箭头后不会留下空白按钮。"""
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(QColor("#8A90A6"), 1.4))
+        cx = self.width() - 15
+        cy = self.height() // 2 - 1
+        painter.drawLine(cx - 4, cy - 2, cx, cy + 2)
+        painter.drawLine(cx + 4, cy - 2, cx, cy + 2)
+
+
+def hdivider() -> QFrame:
+    line = QFrame()
+    line.setObjectName("Divider")
+    line.setFixedHeight(1)
+    line.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+    return line
+
+
+def fmt_price(value) -> str:
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return "¥ 0"
+    return f"¥ {num:g}"
+
+
+def short_time(text: str) -> str:
+    """'2026-11-02 12:30:00' -> '11-02 12:30'"""
+    if not text:
+        return ""
+    try:
+        date, clock = text.split(" ")
+        return f"{date[5:]} {clock[:5]}"
+    except ValueError:
+        return text
+
+
+class CategoryMark(QLabel):
+    """分类色块 + 单字标识，避免依赖 emoji 字体。"""
+
+    def __init__(self, category: str, size: int = 64, parent=None):
+        super().__init__(parent)
+        bg, fg = CATEGORY_COLORS.get(category, CATEGORY_COLORS["其他"])
+        self.setFixedSize(size, size)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setText(CATEGORY_MARKS.get(category, "物"))
+        self.setStyleSheet(
+            f"background:{bg}; color:{fg}; border-radius:{size // 4}px;"
+            f"font-size:{int(size * 0.4)}px; font-weight:700;")
+
+
+class ProductCard(QFrame):
+    clicked = pyqtSignal(int)
+    favorite_clicked = pyqtSignal(int, bool)
+
+    def __init__(self, product: dict, parent=None):
+        super().__init__(parent)
+        self.product = product
+        self.setObjectName("Card")
+        self.setFixedSize(CARD_W, CARD_H)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(12, 12, 12, 12)
+        root.setSpacing(8)
+
+        cover = QFrame()
+        bg, _ = CATEGORY_COLORS.get(product.get("category", "其他"), CATEGORY_COLORS["其他"])
+        cover.setObjectName("Cover")
+        cover.setFixedHeight(88)
+        cover.setStyleSheet(f"#Cover {{ background:{bg}; border-radius:10px; }}")
+        cover_layout = QVBoxLayout(cover)
+        cover_layout.setContentsMargins(0, 0, 0, 0)
+        mark = QLabel(CATEGORY_MARKS.get(product.get("category", "其他"), "物"))
+        mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        _, fg = CATEGORY_COLORS.get(product.get("category", "其他"), CATEGORY_COLORS["其他"])
+        mark.setStyleSheet(f"color:{fg}; font-size:30pt; font-weight:700; background:transparent;")
+        cover_layout.addWidget(mark)
+
+        self.heart = QPushButton("♥")
+        self.heart.setProperty("role", "heart")
+        self.heart.setCheckable(True)
+        self.heart.setFixedSize(28, 28)
+        self.heart.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.heart.setChecked(bool(product.get("favorited")))
+        self.heart.setToolTip("收藏 / 取消收藏")
+        self.heart.clicked.connect(self._on_heart)
+        self.heart.setParent(cover)
+        self.heart.move(CARD_W - 12 * 2 - 28 - 6, 6)
+        self.heart.raise_()
+        root.addWidget(cover)
+
+        title = QLabel(product.get("title", ""))
+        title.setWordWrap(True)
+        title.setFixedHeight(40)
+        title.setStyleSheet("font-weight:600; font-size:10.5pt; background:transparent;")
+        root.addWidget(title)
+
+        price_row = QHBoxLayout()
+        price_row.setSpacing(6)
+        price = QLabel(fmt_price(product.get("price")))
+        price.setObjectName("PriceSmall")
+        price_row.addWidget(price)
+        price_row.addStretch(1)
+        cond = QLabel(product.get("condition", ""))
+        cond.setStyleSheet(f"color:{MUTED}; font-size:9pt; background:transparent;")
+        price_row.addWidget(cond)
+        root.addLayout(price_row)
+
+        bottom = QHBoxLayout()
+        bottom.setSpacing(4)
+        seller = QLabel(product.get("seller_nickname", ""))
+        seller.setStyleSheet(f"color:{MUTED}; font-size:9pt; background:transparent;")
+        bottom.addWidget(seller)
+        bottom.addStretch(1)
+        views = QLabel(f"{product.get('views', 0)} 浏览")
+        views.setStyleSheet(f"color:{MUTED}; font-size:9pt; background:transparent;")
+        bottom.addWidget(views)
+        root.addLayout(bottom)
+
+    def _on_heart(self):
+        self.favorite_clicked.emit(int(self.product.get("id", 0)), self.heart.isChecked())
+
+    def set_favorited(self, value: bool):
+        self.heart.blockSignals(True)
+        self.heart.setChecked(value)
+        self.heart.blockSignals(False)
+        repolish(self.heart)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit(int(self.product.get("id", 0)))
+        super().mouseReleaseEvent(event)
+
+
+class ProductGrid(QWidget):
+    """自适应列数的商品网格：宽度变化时自动重排。"""
+
+    product_clicked = pyqtSignal(int)
+    favorite_clicked = pyqtSignal(int, bool)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._products = []
+        self._grid = QGridLayout(self)
+        self._grid.setContentsMargins(0, 0, 0, 0)
+        self._grid.setSpacing(GAP)
+        self._grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        self._cols = 0
+        self._empty = None
+
+    def set_products(self, products):
+        self._products = list(products)
+        self._cols = 0
+        self._rebuild()
+
+    def _columns_for(self, width: int) -> int:
+        return max(1, (width + GAP) // (CARD_W + GAP))
+
+    def _rebuild(self):
+        while self._grid.count():
+            item = self._grid.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        if not self._products:
+            return
+        cols = self._columns_for(max(self.width(), CARD_W))
+        self._cols = cols
+        for index, product in enumerate(self._products):
+            card = ProductCard(product, self)
+            card.clicked.connect(self.product_clicked)
+            card.favorite_clicked.connect(self.favorite_clicked)
+            self._grid.addWidget(card, index // cols, index % cols,
+                                 Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self._products and self._columns_for(self.width()) != self._cols:
+            self._rebuild()
+
+
+class EmptyState(QWidget):
+    def __init__(self, title="这里还什么都没有", hint="换个分类或关键词试试", parent=None):
+        super().__init__(parent)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 24, 0, 24)
+        layout.setSpacing(8)
+        layout.addStretch(1)
+        text = QLabel(title)
+        text.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        text.setStyleSheet(f"color:{MUTED}; font-size:12pt; font-weight:600;")
+        layout.addWidget(text)
+        sub = QLabel(hint)
+        sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        sub.setStyleSheet("color:#A5AABB; font-size:9.5pt;")
+        layout.addWidget(sub)
+        layout.addStretch(1)
+
+
+class ChatBubble(QWidget):
+    def __init__(self, text: str, mine: bool, name: str = "", meta: str = "", parent=None):
+        super().__init__(parent)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 2, 0, 2)
+        row.setSpacing(8)
+
+        bubble = QFrame()
+        bubble.setObjectName("BubbleMe" if mine else "BubbleOther")
+        units = sum(2 if ord(ch) > 0x2E80 else 1 for ch in text)
+        bubble.setFixedWidth(min(345, max(130, units * 8 + 34)))
+        box = QVBoxLayout(bubble)
+        box.setContentsMargins(12, 8, 12, 8)
+        box.setSpacing(3)
+        if name and not mine:
+            who = QLabel(name)
+            who.setStyleSheet("color:#7A8194; font-size:8.5pt; background:transparent;")
+            box.addWidget(who)
+        body = QLabel(text)
+        body.setWordWrap(True)
+        body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        body.setStyleSheet("background:transparent; color:inherit;")
+        box.addWidget(body)
+        if meta:
+            tail = QLabel(meta)
+            tail.setStyleSheet(
+                f"color:{'rgba(255,255,255,0.75)' if mine else '#9AA0B4'}; font-size:8.5pt;"
+                "background:transparent;")
+            tail.setAlignment(Qt.AlignmentFlag.AlignRight)
+            box.addWidget(tail)
+
+        if mine:
+            row.addStretch(1)
+            row.addWidget(bubble)
+        else:
+            row.addWidget(bubble)
+            row.addStretch(1)
+
+
+class Toast(QLabel):
+    """浮在窗口底部居中的轻提示。"""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setObjectName("Toast")
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(self.hide)
+        self._effect = QGraphicsOpacityEffect(self)
+        self.setGraphicsEffect(self._effect)
+        self.hide()
+
+    def show_text(self, text: str, msec: int = 2000):
+        self.setText(text)
+        self.adjustSize()
+        parent = self.parentWidget()
+        if parent:
+            x = (parent.width() - self.width()) // 2
+            y = parent.height() - self.height() - 36
+            self.move(max(8, x), max(8, y))
+        self.show()
+        self.raise_()
+        self._timer.start(msec)

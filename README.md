@@ -1,0 +1,240 @@
+﻿# 校园易物 · 基于 AI 辅助的校园二手交易平台
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+软件技术课程设计项目。C/S 架构桌面应用：**Python 3.12 + PyQt6 + Socket + SQLite + 大模型 API**。
+
+服务器负责数据与业务，客户端只做界面与交互，两者通过自定义 JSON 帧协议通信。
+
+---
+
+## 一、功能对照（任务书要求）
+
+| 类别 | 要求 | 实现情况 |
+|---|---|---|
+| 基本 | 图形界面 | PyQt6 桌面客户端，登录页 + 主窗口 + 5 个功能页 |
+| 基本 | 注册 / 登录 / 修改密码 | `auth.register` / `auth.login` / `auth.change_password`，PBKDF2-SHA256 加盐存储 |
+| 基本 | 商品发布 | 名称、描述、价格、分类、成色、标签入库 |
+| 基本 | 商品浏览 + 详情 | 卡片网格、分页、浏览量统计、卖家信息 |
+| 基本 | 关键词搜索 | LIKE 检索标题 / 描述 / 标签，支持分类与排序 |
+| 基本 | 数据持久化 | SQLite（WAL），5 张表，外键 + 索引 |
+| 选做 | 商品收藏 | 卡片 ♥ 一键收藏，个人中心「我的收藏」 |
+| 选做 | 站内留言 | 买家咨询、卖家回复，按商品成串展示 |
+| 选做 | AI 生成商品描述 | 填名称/分类/成色/价格 → 一键生成 80~120 字文案 |
+| 选做 | 语义搜索 | 关键词召回 + 大模型相关度重排 |
+| 选做 | 智能客服 | 内置交易规则知识库；配置 Key 后走大模型 |
+| 选做 | 评价情感分析 | 每条留言自动标注 正面 / 中性 / 负面 |
+| 扩展 | 运行期配置 | 「设置」页内选择服务商、填接口地址/模型/Key，保存即热加载，无需重启 |
+
+---
+
+## 二、目录结构
+
+```
+trade/
+├── config.py                 # 全局配置（服务器地址、AI 参数）
+├── common/protocol.py        # 帧格式、请求/应答、错误类型
+├── server/
+│   ├── main.py               # 服务器入口
+│   ├── net.py                # TCP 服务，一连接一线程
+│   ├── service.py            # 业务逻辑与 action 路由
+│   ├── db.py                 # SQLite 访问层 + 建表 + 密码哈希
+│   ├── ai.py                 # 大模型调用 + 本地兜底
+│   ├── settings.py           # 运行期设置（存库、打码、预设服务商）
+│   └── seed.py               # 演示账号与商品
+├── client/
+│   ├── app.py                # 客户端入口
+│   ├── net.py                # 长连接、同步请求、断线异常
+│   └── ui/
+│       ├── theme.py          # 配色与全局 QSS
+│       ├── widgets.py        # 商品卡片、网格、气泡、空状态
+│       ├── login.py          # 登录 / 注册
+│       ├── main_window.py    # 主窗口
+│       ├── pages.py          # 首页 / 收藏 / 我的发布 / 个人中心
+│       ├── dialogs.py        # 发布、详情、AI 客服
+│       └── tasks.py          # QThread 异步调用封装
+├── tools/
+│   ├── bootstrap_deps.py     # 无 pip 权限时手动装 PyQt6
+│   ├── smoke_test.py         # 服务端接口测试（27 项）
+│   ├── ui_flow_test.py       # 界面全流程测试（19 项）
+│   └── ui_shot.py            # 离屏截图
+├── 启动服务器.bat
+└── 启动客户端.bat
+```
+
+---
+
+## 三、快速开始
+
+### 1. 环境
+
+- Windows 10/11，Python 3.10+（已在 3.12 验证）
+- PyQt6（唯一第三方依赖）
+
+```bash
+pip install PyQt6
+```
+
+若学校机器上 `pip install` 报权限错误（本项目遇到过 pip 临时目录被策略拦截的情况），
+可用自带脚本从 PyPI 直接下载 wheel 解压到 `.libs/`，客户端会自动把这个目录加入 `sys.path`：
+
+```bash
+python tools/bootstrap_deps.py
+```
+
+### 2. 启动服务器
+
+```bash
+python -m server.main
+```
+
+首次运行会在 `data/trade.db` 建库，并写入 3 个演示账号和 12 件商品：
+
+| 账号 | 密码 | 昵称 |
+|---|---|---|
+| alice | 123456 | 林小满 |
+| bob | 123456 | 王浩 |
+| carol | 123456 | 苏晴 |
+
+监听地址默认 `127.0.0.1:8888`，可用 `--host 0.0.0.0 --port 9000` 覆盖。
+
+### 3. 启动客户端
+
+```bash
+python -m client.app
+```
+
+或直接双击 `启动服务器.bat` / `启动客户端.bat`。
+
+登录页底部可改服务器 IP 与端口；连接成功后地址会写回 `config.json`，下次自动带上。
+
+---
+
+## 四、AI 配置（可选，可在程序里改）
+
+没有 Key 时，AI 相关功能自动降级为**本地实现**（模板文案、规则客服、词典情感分析），
+界面标注「本地兜底 / 本地知识库」，不影响任何业务流程。
+
+接入真实大模型推荐直接在客户端里操作：
+
+1. 用**管理员账号**登录（第一个注册的账号，演示数据里是 `alice`）；
+2. 左侧「设置」→ 选服务商（DeepSeek / 通义千问 / Kimi / OpenAI / 本地 Ollama / 自定义）；
+3. 填接口地址、模型名、API Key，可先点「测试连接」看延迟和模型回显；
+4. 点「保存设置」——服务端**立即热加载**，下一个请求就走真实模型，不用重启。
+
+配置落在服务器端数据库 `settings` 表，Key 只回显 `sk-ab****cd12` 这种打码形式，
+不会推送给其他客户端；普通账号只能看状态不能改。
+
+也可以沿用 `config.json`（只作为首次启动的引导值，界面保存过之后以数据库为准）：
+
+```json
+{
+  "server": { "host": "127.0.0.1", "port": 8888 },
+  "ai": {
+    "enabled": true,
+    "base_url": "https://api.deepseek.com/v1",
+    "api_key": "sk-你的Key",
+    "model": "deepseek-chat",
+    "timeout": 40
+  }
+}
+```
+
+任何 OpenAI 兼容接口都可以（DeepSeek、通义千问、Kimi、本地 Ollama 的 `/v1` 等）。
+
+> 权限设计：用户表没有角色字段，用「第一个注册的账号即管理员」这条规则兜底，
+> 课设规模够用；要更严谨可以给 users 加 `role` 列。
+## 五、设计要点（答辩可讲）
+
+### 1. 通信协议
+
+TCP 是字节流，不保留消息边界，因此自定义了定长头部：
+
+```
++--------+---------------------------+
+| 4 字节 |  UTF-8 JSON 正文          |
+| 长度   |  {"id":1,"action":...}    |
++--------+---------------------------+
+```
+
+- `id` 用于请求/应答配对，客户端校验不一致即重置连接；
+- 单帧上限 16 MB，防止恶意长度撑爆内存；
+- 应答统一为 `ok=true/false`，错误带 `code` + 中文 `message`，客户端直接展示。
+
+### 2. 并发模型
+
+- 服务器：`accept` 后每个连接开一个守护线程，`recv` 阻塞读，不设线程池上限（课设规模足够）；
+- SQLite 用 `threading.local` 每线程一个连接 + WAL + `busy_timeout`，避免跨线程复用连接；
+- 客户端：单连接 + `RLock` 串行化请求；所有网络调用放进 `QThread`，
+  通过信号回主线程更新界面，保证 UI 不卡顿。
+
+### 3. 数据库
+
+```
+users(id, username, password_salt, password_hash, nickname, created_at)
+products(id, seller_id→users, title, description, price, category,
+         condition, tags, status, views, created_at)
+favorites(user_id, product_id)          -- 联合主键，天然去重
+messages(id, product_id, from_id, to_id, content, sentiment, created_at)
+sessions(token, user_id, created_at)    -- 登录态
+settings(key, value, updated_at)       -- 运行期配置（AI 接口、模型、Key）
+```
+
+密码用 `hashlib.pbkdf2_hmac('sha256', ..., 120000)` + 随机盐，不存明文。
+
+### 4. AI 能力的四种用法
+
+| 场景 | 有 Key | 没 Key |
+|---|---|---|
+| 商品描述生成 | 提示词约束字数/语气/结构 | 按分类拼装模板，含成色、价格、交易方式 |
+| 智能客服 | 系统提示注入平台规则 | 关键词规则库（退货/面交/议价/支付/安全…） |
+| 语义搜索 | 召回候选 → 让模型输出相关 id 排序 | 关键词命中排序 |
+| 情感分析 | 模型输出 JSON 标签 | 情感词典 + 否定词处理 |
+
+所有 AI 调用都有超时与异常兜底，接口再慢也不会阻塞交易主流程。配置存 settings 表，保存时替换
+Service 持有的 AIClient 实例实现热加载，不需要重启进程。
+
+---
+
+## 六、测试
+
+```bash
+python tools/smoke_test.py     # 接口层：账号/商品/收藏/留言/权限/AI 兜底 + 设置热加载，39 项
+python tools/ui_flow_test.py   # 界面层：登录→筛选→搜索→收藏→发布→留言→客服→设置，25 项
+python tools/ui_shot.py        # 离屏渲染 8 张界面截图到 shots/
+```
+
+两个测试脚本都会自己起一个临时服务器（端口 18888 / 18899）和临时数据库，不影响正式数据。
+
+---
+
+## 七、已知限制与后续可做
+
+- 商品图片暂未支持上传（当前用分类色块占位），可加数据库 BLOB 或文件服务；
+- 会话不过期、无心跳包，长时间挂起后可能需要重新登录；
+- 搜索为 LIKE 实现，数据量大时应改为 FTS5 全文索引；
+- 可继续扩展：站内信未读红点、商品编辑、举报与管理员后台、订单状态机。
+
+---
+
+## 七、界面预览
+
+| 登录 | 首页 |
+|---|---|
+| ![登录](shots/01_login.png) | ![首页](shots/02_home.png) |
+
+| 商品详情 | 发布商品 |
+|---|---|
+| ![详情](shots/07_detail.png) | ![发布](shots/06_publish.png) |
+
+| AI 客服 | 设置（AI 配置） |
+|---|---|
+| ![客服](shots/08_assistant.png) | ![设置](shots/09_settings.png) |
+
+---
+
+## 八、许可证
+
+本项目采用 [MIT License](LICENSE)，可自由使用、修改与分发，保留版权声明即可。
+
+课程设计场景下引用或参考请在报告中注明来源。

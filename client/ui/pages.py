@@ -1,0 +1,907 @@
+﻿"""主窗口内的页面：首页、收藏、我的发布、个人中心、设置。"""
+from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QFrame, QGridLayout, QHBoxLayout,
+                             QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea,
+                             QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
+
+from client.ui.tasks import TaskRunner
+from client.ui.theme import ACCENT, DANGER, MUTED, SUCCESS
+from client.ui.widgets import Combo, EmptyState, ProductGrid, fmt_price, hdivider, short_time
+
+
+class ResultArea(QWidget):
+    """网格 / 空状态 / 加载提示三态切换。"""
+
+    product_clicked = pyqtSignal(int)
+    favorite_clicked = pyqtSignal(int, bool)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.stack = QStackedWidget()
+        layout.addWidget(self.stack)
+
+        self.grid = ProductGrid()
+        self.grid.product_clicked.connect(self.product_clicked)
+        self.grid.favorite_clicked.connect(self.favorite_clicked)
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setWidget(self.grid)
+        self.stack.addWidget(self.scroll)
+
+        self.empty = EmptyState()
+        self.stack.addWidget(self.empty)
+
+        self.loading = QLabel("正在加载…")
+        self.loading.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.loading.setStyleSheet(f"color:{MUTED}; padding:60px;")
+        self.stack.addWidget(self.loading)
+
+    def show_loading(self):
+        self.stack.setCurrentWidget(self.loading)
+
+    def show_items(self, items, empty_title="这里还什么都没有", hint="换个分类或关键词试试"):
+        if not items:
+            self.empty.deleteLater()
+            self.empty = EmptyState(empty_title, hint)
+            self.stack.addWidget(self.empty)
+            self.stack.setCurrentWidget(self.empty)
+            self.grid.set_products([])
+            return
+        self.grid.set_products(items)
+        self.stack.setCurrentWidget(self.scroll)
+
+
+class HomePage(QWidget):
+    product_clicked = pyqtSignal(int)
+    favorite_clicked = pyqtSignal(int, bool)
+
+    def __init__(self, client, parent=None):
+        super().__init__(parent)
+        self.client = client
+        self.tasks = TaskRunner(self)
+        self.category = "全部"
+        self.sort = "new"
+        self.keyword = ""
+        self.semantic = False
+        self._build()
+        self.reload()
+
+    def _build(self):
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(14)
+
+        head = QHBoxLayout()
+        self.title = QLabel("校园好物")
+        self.title.setObjectName("H1")
+        head.addWidget(self.title)
+        self.subtitle = QLabel("")
+        self.subtitle.setObjectName("Muted")
+        head.addSpacing(8)
+        head.addWidget(self.subtitle)
+        head.addStretch(1)
+        self.sort_box = Combo()
+        self.sort_box.addItem("最新发布", "new")
+        self.sort_box.addItem("价格从低到高", "price_asc")
+        self.sort_box.addItem("价格从高到低", "price_desc")
+        self.sort_box.setFixedWidth(150)
+        self.sort_box.currentIndexChanged.connect(self._on_sort)
+        head.addWidget(self.sort_box)
+        refresh = QPushButton("刷新")
+        refresh.setProperty("role", "ghost")
+        refresh.setCursor(Qt.CursorShape.PointingHandCursor)
+        refresh.clicked.connect(self.reload)
+        head.addWidget(refresh)
+        root.addLayout(head)
+
+        chip_row = QHBoxLayout()
+        chip_row.setSpacing(8)
+        self.chip_group = QButtonGroup(self)
+        self.chip_group.setExclusive(True)
+        for name in ["全部", "教材书籍", "数码电子", "生活用品", "运动器材", "服饰鞋包", "乐器文娱", "其他"]:
+            chip = QPushButton(name)
+            chip.setProperty("role", "chip")
+            chip.setCheckable(True)
+            chip.setCursor(Qt.CursorShape.PointingHandCursor)
+            chip.setChecked(name == "全部")
+            self.chip_group.addButton(chip)
+            chip.clicked.connect(lambda _, n=name: self._on_category(n))
+            chip_row.addWidget(chip)
+        chip_row.addStretch(1)
+        root.addLayout(chip_row)
+
+        self.result = ResultArea()
+        self.result.product_clicked.connect(self.product_clicked)
+        self.result.favorite_clicked.connect(self.favorite_clicked)
+        root.addWidget(self.result, 1)
+
+    # ------------------------------------------------------------------
+    def _on_category(self, name):
+        self.category = name
+        self.semantic = False
+        self.reload()
+
+    def _on_sort(self):
+        self.sort = self.sort_box.currentData()
+        self.reload()
+
+    def apply_search(self, keyword: str, semantic: bool = False):
+        self.keyword = keyword.strip()
+        self.semantic = semantic and bool(self.keyword)
+        # 搜索默认在全部商品里找，避免残留的分类把结果过滤成空
+        self.category = "全部"
+        for btn in self.chip_group.buttons():
+            btn.setChecked(btn.text() == "全部")
+        self.reload()
+
+    def reset(self):
+        self.keyword = ""
+        self.semantic = False
+        self.category = "全部"
+        for btn in self.chip_group.buttons():
+            btn.setChecked(btn.text() == "全部")
+        self.reload()
+
+    def reload(self):
+        self.result.show_loading()
+        self.subtitle.setText("")
+        if self.semantic:
+            self.title.setText("语义搜索")
+            self.subtitle.setText(f"“{self.keyword}”—— 关键词召回 + AI 相关度排序")
+            self.tasks.run(lambda: self.client.call("search.semantic", query=self.keyword),
+                           self._on_semantic, self._on_error)
+            return
+        self.title.setText("校园好物" if not self.keyword else "搜索结果")
+        if self.keyword:
+            self.subtitle.setText(f"关键词：{self.keyword}")
+        params = {"category": self.category, "keyword": self.keyword, "sort": self.sort}
+        self.tasks.run(lambda: self.client.call("product.list", **params),
+                       self._on_list, self._on_error)
+
+    def _on_list(self, data):
+        items = data.get("items") or []
+        total = data.get("total", len(items))
+        if self.keyword or self.category != "全部":
+            self.subtitle.setText(f"{total} 件商品")
+        else:
+            self.subtitle.setText(f"在售 {total} 件")
+        self.result.show_items(items, "没有找到相关商品", "换个关键词，或看看其他分类")
+        self.set_products_hint(total)
+
+    def set_products_hint(self, total):
+        if total == 0:
+            return
+
+    def _on_semantic(self, data):
+        items = data.get("items") or []
+        source = "AI 重排" if data.get("source") == "ai" else "关键词匹配"
+        self.subtitle.setText(f"{len(items)} 条结果 · {source}")
+        self.result.show_items(items, "没有理解你的需求", "试着描述得更具体一些，例如“便宜点的降噪耳机”")
+
+    def _on_error(self, code, message):
+        self.subtitle.setText(message)
+        self.result.show_items([], "加载失败", message)
+
+
+class FavoritesPage(QWidget):
+    product_clicked = pyqtSignal(int)
+    favorite_clicked = pyqtSignal(int, bool)
+
+    def __init__(self, client, parent=None):
+        super().__init__(parent)
+        self.client = client
+        self.tasks = TaskRunner(self)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(14)
+        head = QHBoxLayout()
+        title = QLabel("我的收藏")
+        title.setObjectName("H1")
+        head.addWidget(title)
+        self.count = QLabel("")
+        self.count.setObjectName("Muted")
+        head.addSpacing(8)
+        head.addWidget(self.count)
+        head.addStretch(1)
+        root.addLayout(head)
+        self.result = ResultArea()
+        self.result.product_clicked.connect(self.product_clicked)
+        self.result.favorite_clicked.connect(self.favorite_clicked)
+        root.addWidget(self.result, 1)
+
+    def reload(self):
+        self.result.show_loading()
+        self.tasks.run(lambda: self.client.call("favorite.list"),
+                       self._on_list, self._on_error)
+
+    def _on_list(self, data):
+        items = data.get("items") or []
+        self.count.setText(f"{len(items)} 件")
+        self.result.show_items(items, "还没有收藏任何商品", "在商品卡片上点 ♥ 就能收藏")
+
+    def _on_error(self, code, message):
+        self.result.show_items([], "加载失败", message)
+
+
+class MyProductsPage(QWidget):
+    product_clicked = pyqtSignal(int)
+    publish_requested = pyqtSignal()
+
+    def __init__(self, client, parent=None):
+        super().__init__(parent)
+        self.client = client
+        self.tasks = TaskRunner(self)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(14)
+        head = QHBoxLayout()
+        title = QLabel("我的发布")
+        title.setObjectName("H1")
+        head.addWidget(title)
+        self.count = QLabel("")
+        self.count.setObjectName("Muted")
+        head.addSpacing(8)
+        head.addWidget(self.count)
+        head.addStretch(1)
+        publish = QPushButton("＋ 发布新商品")
+        publish.setProperty("role", "primary")
+        publish.setCursor(Qt.CursorShape.PointingHandCursor)
+        publish.clicked.connect(self.publish_requested)
+        head.addWidget(publish)
+        root.addLayout(head)
+
+        self.list_widget = QWidget()
+        self.list_layout = QVBoxLayout(self.list_widget)
+        self.list_layout.setContentsMargins(0, 0, 0, 0)
+        self.list_layout.setSpacing(10)
+        self.list_layout.addStretch(1)
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setWidget(self.list_widget)
+        root.addWidget(self.scroll, 1)
+
+        self.empty = EmptyState("还没有发布过商品", "点右上角「发布新商品」开始吧")
+        root.addWidget(self.empty, 1)
+        self.empty.hide()
+
+    def reload(self):
+        self.tasks.run(lambda: self.client.call("product.mine"),
+                       self._on_list, lambda c, m: None)
+
+    def _on_list(self, data):
+        items = data.get("items") or []
+        self.count.setText(f"{len(items)} 件")
+        while self.list_layout.count() > 1:
+            item = self.list_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        self.empty.setVisible(not items)
+        self.scroll.setVisible(bool(items))
+        for product in items:
+            self.list_layout.insertWidget(self.list_layout.count() - 1, self._row(product))
+
+    def _row(self, product) -> QWidget:
+        row = QFrame()
+        row.setObjectName("Panel")
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(16, 12, 16, 12)
+        layout.setSpacing(14)
+
+        title = QLabel(product.get("title", ""))
+        title.setStyleSheet("font-weight:600; font-size:10.5pt;")
+        layout.addWidget(title, 1)
+
+        status = "在售" if product.get("status") == "on_sale" else "已下架"
+        chip = QLabel(status)
+        chip.setStyleSheet("background:#EAFBF1; color:#12B76A; border-radius:9px;"
+                           "padding:2px 9px; font-size:8.5pt;")
+        layout.addWidget(chip)
+
+        price = QLabel(fmt_price(product.get("price")))
+        price.setObjectName("PriceSmall")
+        price.setFixedWidth(90)
+        price.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        layout.addWidget(price)
+
+        meta = QLabel(f"{product.get('views', 0)} 浏览 · {short_time(product.get('created_at', ''))}")
+        meta.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        meta.setFixedWidth(170)
+        layout.addWidget(meta)
+
+        view = QPushButton("查看")
+        view.setProperty("role", "ghost")
+        view.setCursor(Qt.CursorShape.PointingHandCursor)
+        view.clicked.connect(lambda _, pid=product["id"]: self.product_clicked.emit(int(pid)))
+        layout.addWidget(view)
+
+        delete = QPushButton("下架")
+        delete.setProperty("role", "danger")
+        delete.setCursor(Qt.CursorShape.PointingHandCursor)
+        delete.clicked.connect(
+            lambda _, pid=product["id"], t=product.get("title", ""): self._delete(int(pid), t))
+        layout.addWidget(delete)
+        return row
+
+    def _delete(self, product_id, title=""):
+        answer = QMessageBox.question(
+            self, "确认下架",
+            f"确定要下架「{title}」吗？\n下架后买家将看不到该商品，且无法恢复。",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self.tasks.run(lambda: self.client.call("product.delete", product_id=product_id),
+                       lambda _: self.reload(), lambda c, m: None)
+
+
+class RecentRow(QWidget):
+    """个人中心的一行商品摘要，点击打开详情。"""
+
+    clicked = pyqtSignal(int)
+
+    def __init__(self, product, parent=None):
+        super().__init__(parent)
+        self.product_id = int(product.get("id", 0))
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 4, 0, 4)
+        layout.setSpacing(10)
+
+        title = QLabel(product.get("title", ""))
+        title.setStyleSheet("font-size:10pt;")
+        layout.addWidget(title, 1)
+        price = QLabel(fmt_price(product.get("price")))
+        price.setObjectName("PriceSmall")
+        price.setFixedWidth(86)
+        price.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        layout.addWidget(price)
+        meta = QLabel(f"{product.get('views', 0)} 浏览 · {short_time(product.get('created_at', ''))}")
+        meta.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        meta.setFixedWidth(170)
+        layout.addWidget(meta)
+        on_sale = product.get("status") == "on_sale"
+        chip = QLabel("在售" if on_sale else "已下架")
+        chip.setStyleSheet(
+            "background:#EAFBF1; color:#12B76A; border-radius:9px; padding:2px 9px; font-size:8.5pt;"
+            if on_sale else
+            "background:#F2F3F7; color:#7A8194; border-radius:9px; padding:2px 9px; font-size:8.5pt;")
+        layout.addWidget(chip)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit(self.product_id)
+        super().mouseReleaseEvent(event)
+
+
+class ProfilePage(QWidget):
+    product_clicked = pyqtSignal(int)
+    show_all_requested = pyqtSignal()
+
+    def __init__(self, client, parent=None):
+        super().__init__(parent)
+        self.client = client
+        self.tasks = TaskRunner(self)
+        self._build()
+
+    def _build(self):
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(14)
+        title = QLabel("个人中心")
+        title.setObjectName("H1")
+        root.addWidget(title)
+
+        card = QFrame()
+        card.setObjectName("Panel")
+        card_layout = QHBoxLayout(card)
+        card_layout.setContentsMargins(24, 20, 24, 20)
+        card_layout.setSpacing(20)
+
+        self.avatar = QLabel("?")
+        self.avatar.setFixedSize(72, 72)
+        self.avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.avatar.setStyleSheet("background:#4F46E5; color:#FFFFFF; border-radius:20px;"
+                                  "font-size:24pt; font-weight:700;")
+        card_layout.addWidget(self.avatar)
+
+        info = QVBoxLayout()
+        info.setSpacing(4)
+        self.nickname = QLabel("—")
+        self.nickname.setStyleSheet("font-size:15pt; font-weight:700;")
+        self.username = QLabel("")
+        self.username.setStyleSheet(f"color:{MUTED}; font-size:9.5pt;")
+        info.addWidget(self.nickname)
+        info.addWidget(self.username)
+        card_layout.addLayout(info)
+        card_layout.addStretch(1)
+
+        self.stats_layout = QHBoxLayout()
+        self.stats_layout.setSpacing(28)
+        card_layout.addLayout(self.stats_layout)
+        root.addWidget(card)
+
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(16)
+        grid.setVerticalSpacing(16)
+
+        pwd_card = QFrame()
+        pwd_card.setObjectName("Panel")
+        pwd_layout = QVBoxLayout(pwd_card)
+        pwd_layout.setContentsMargins(22, 18, 22, 18)
+        pwd_layout.setSpacing(10)
+        pwd_title = QLabel("修改密码")
+        pwd_title.setObjectName("H2")
+        pwd_layout.addWidget(pwd_title)
+        self.old_pwd = QLineEdit()
+        self.old_pwd.setPlaceholderText("原密码")
+        self.old_pwd.setEchoMode(QLineEdit.EchoMode.Password)
+        self.new_pwd = QLineEdit()
+        self.new_pwd.setPlaceholderText("新密码（至少 6 位）")
+        self.new_pwd.setEchoMode(QLineEdit.EchoMode.Password)
+        self.new_pwd2 = QLineEdit()
+        self.new_pwd2.setPlaceholderText("确认新密码")
+        self.new_pwd2.setEchoMode(QLineEdit.EchoMode.Password)
+        for f in (self.old_pwd, self.new_pwd, self.new_pwd2):
+            f.setMinimumHeight(36)
+            pwd_layout.addWidget(f)
+        self.pwd_msg = QLabel("")
+        self.pwd_msg.setStyleSheet("font-size:9pt; color:#7A8194;")
+        pwd_layout.addWidget(self.pwd_msg)
+        save = QPushButton("保存修改")
+        save.setProperty("role", "primary")
+        save.setCursor(Qt.CursorShape.PointingHandCursor)
+        save.clicked.connect(self.change_password)
+        pwd_layout.addWidget(save)
+        pwd_layout.addStretch(1)
+        grid.addWidget(pwd_card, 0, 0)
+
+        about = QFrame()
+        about.setObjectName("Panel")
+        about_layout = QVBoxLayout(about)
+        about_layout.setContentsMargins(22, 18, 22, 18)
+        about_layout.setSpacing(8)
+        about_title = QLabel("关于本程序")
+        about_title.setObjectName("H2")
+        about_layout.addWidget(about_title)
+        for line in ("校园易物 · 基于 AI 辅助的校园二手交易平台",
+                     "C/S 架构：Python + Socket + SQLite + PyQt6",
+                     "AI 能力：商品描述生成、智能客服、语义搜索、情感分析",
+                     "软件技术课程设计 · 华中科技大学电子信息与通信学院"):
+            label = QLabel(line)
+            label.setWordWrap(True)
+            label.setStyleSheet(f"color:{MUTED}; font-size:9.5pt;")
+            about_layout.addWidget(label)
+        about_layout.addStretch(1)
+        self.ai_status = QLabel("")
+        self.ai_status.setStyleSheet("color:#4F46E5; font-size:9pt;")
+        about_layout.addWidget(self.ai_status)
+        grid.addWidget(about, 0, 1)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        root.addLayout(grid)
+
+        recent = QFrame()
+        recent.setObjectName("Panel")
+        recent_layout = QVBoxLayout(recent)
+        recent_layout.setContentsMargins(22, 18, 22, 18)
+        recent_layout.setSpacing(8)
+        head = QHBoxLayout()
+        recent_title = QLabel("最近发布")
+        recent_title.setObjectName("H2")
+        head.addWidget(recent_title)
+        head.addStretch(1)
+        more = QPushButton("查看全部")
+        more.setProperty("role", "link")
+        more.setCursor(Qt.CursorShape.PointingHandCursor)
+        more.clicked.connect(self.show_all_requested)
+        head.addWidget(more)
+        recent_layout.addLayout(head)
+        self.recent_layout = QVBoxLayout()
+        self.recent_layout.setSpacing(6)
+        recent_layout.addLayout(self.recent_layout)
+        root.addWidget(recent)
+        root.addStretch(1)
+
+    def refresh(self, user, stats, ai_ready):
+        initial = (user.get("nickname") or user.get("username") or "?")[0]
+        self.avatar.setText(initial)
+        self.load_recent()
+        self.nickname.setText(user.get("nickname", ""))
+        self.username.setText(f"@{user.get('username', '')} · 注册于 {short_time(user.get('created_at', ''))}")
+        while self.stats_layout.count():
+            item = self.stats_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        for label, value in (("发布", stats.get("products", 0)),
+                             ("收藏", stats.get("favorites", 0)),
+                             ("收到留言", stats.get("messages", 0))):
+            box = QVBoxLayout()
+            box.setSpacing(0)
+            num = QLabel(str(value))
+            num.setStyleSheet("font-size:18pt; font-weight:700;")
+            num.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            cap = QLabel(label)
+            cap.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+            cap.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            box.addWidget(num)
+            box.addWidget(cap)
+            holder = QWidget()
+            holder.setLayout(box)
+            self.stats_layout.addWidget(holder)
+        self.ai_status.setText("AI 接口：已配置" if ai_ready else "AI 接口：未配置 Key，使用本地兜底")
+
+    def change_password(self):
+        old, new, confirm = self.old_pwd.text(), self.new_pwd.text(), self.new_pwd2.text()
+        if not old or not new:
+            self.pwd_msg.setText("请填写原密码和新密码")
+            return
+        if new != confirm:
+            self.pwd_msg.setText("两次输入的新密码不一致")
+            return
+        self.pwd_msg.setText("保存中…")
+        self.tasks.run(
+            lambda: self.client.call("auth.change_password", old_password=old, new_password=new),
+            self._on_changed, self._on_error)
+
+    def _on_changed(self, data):
+        self.pwd_msg.setText("密码已更新")
+        for f in (self.old_pwd, self.new_pwd, self.new_pwd2):
+            f.clear()
+
+    def _on_error(self, code, message):
+        self.pwd_msg.setText(message)
+
+    # ---------------------------------------------------------------- 最近发布
+    def load_recent(self):
+        self.tasks.run(lambda: self.client.call("product.mine"),
+                       self._on_recent, lambda c, m: None)
+
+    def _on_recent(self, data):
+        items = (data.get("items") or [])[:4]
+        while self.recent_layout.count():
+            item = self.recent_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        if not items:
+            empty = QLabel("还没有发布商品，点右上角「＋ 发布商品」试试")
+            empty.setStyleSheet(f"color:{MUTED}; font-size:9.5pt; padding:8px 0;")
+            self.recent_layout.addWidget(empty)
+            return
+        for product in items:
+            row = RecentRow(product)
+            row.clicked.connect(self.product_clicked)
+            self.recent_layout.addWidget(row)
+
+
+class SettingsPage(QWidget):
+    """AI 运行期配置：服务商、接口地址、模型、Key，保存后服务端立即热加载。"""
+
+    changed = pyqtSignal()
+
+    def __init__(self, client, parent=None):
+        super().__init__(parent)
+        self.client = client
+        self.tasks = TaskRunner(self)
+        self._loading = False
+        self._admin = False
+        self._has_key = False
+        self._presets = []
+        self._build()
+        self.reload()
+
+    # ------------------------------------------------------------------ 构建
+    def _build(self):
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(14)
+
+        title = QLabel("设置")
+        title.setObjectName("H1")
+        root.addWidget(title)
+        sub = QLabel("在这里配置大模型接口，保存后在程序内直接生效，不需要改配置文件或重启服务器")
+        sub.setObjectName("Muted")
+        root.addWidget(sub)
+
+        card = QFrame()
+        card.setObjectName("Panel")
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setSpacing(12)
+
+        head = QHBoxLayout()
+        card_title = QLabel("AI 能力")
+        card_title.setObjectName("H2")
+        head.addWidget(card_title)
+        self.state_chip = QLabel("本地兜底")
+        self.state_chip.setStyleSheet(
+            "background:#F2F3F7; color:#5B6178; border-radius:9px; padding:2px 10px; font-size:8.5pt;")
+        head.addWidget(self.state_chip)
+        head.addStretch(1)
+        layout.addLayout(head)
+
+        desc = QLabel("配置后，商品描述生成、智能客服、语义搜索重排、评论情感分析都会调用真实模型；"
+                      "关闭开关或留空 Key 时自动回退到本地实现，功能不受影响。")
+        desc.setWordWrap(True)
+        desc.setStyleSheet(f"color:{MUTED}; font-size:9.5pt;")
+        layout.addWidget(desc)
+
+        form = QGridLayout()
+        form.setHorizontalSpacing(14)
+        form.setVerticalSpacing(8)
+        form.setColumnMinimumWidth(0, 76)
+        form.setColumnStretch(1, 1)
+
+        self.chk_enabled = QCheckBox("启用 AI 能力（关闭后一律使用本地兜底）")
+        form.addWidget(self._label("启用"), 0, 0)
+        form.addWidget(self.chk_enabled, 0, 1)
+
+        self.provider_box = Combo()
+        form.addWidget(self._label("服务商"), 1, 0)
+        form.addWidget(self.provider_box, 1, 1)
+        self.provider_box.currentIndexChanged.connect(self._on_provider_changed)
+
+        self.base_edit = QLineEdit()
+        self.base_edit.setPlaceholderText("https://api.deepseek.com/v1")
+        form.addWidget(self._label("接口地址"), 2, 0)
+        form.addWidget(self.base_edit, 2, 1)
+        form.addWidget(self._hint("OpenAI 兼容接口，通常以 /v1 结尾；本地模型填 http://127.0.0.1:11434/v1"),
+                       3, 1)
+
+        self.model_edit = QLineEdit()
+        self.model_edit.setPlaceholderText("deepseek-chat")
+        form.addWidget(self._label("模型名称"), 4, 0)
+        form.addWidget(self.model_edit, 4, 1)
+        form.addWidget(self._hint("按服务商填写，例如 deepseek-chat、qwen-plus、gpt-4o-mini"), 5, 1)
+
+        key_row = QHBoxLayout()
+        key_row.setSpacing(8)
+        self.key_edit = QLineEdit()
+        self.key_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.key_edit.setPlaceholderText("填这里，保存后只存在服务器端")
+        key_row.addWidget(self.key_edit, 1)
+        self.show_key = QCheckBox("显示")
+        self.show_key.toggled.connect(self._toggle_key_echo)
+        key_row.addWidget(self.show_key)
+        self.clear_key = QCheckBox("清除已保存的 Key")
+        self.clear_key.hide()
+        key_row.addWidget(self.clear_key)
+        form.addWidget(self._label("API Key"), 6, 0)
+        form.addLayout(key_row, 6, 1)
+        self.key_hint = self._hint("")
+        form.addWidget(self.key_hint, 7, 1)
+
+        self.timeout_box = QSpinBox()
+        self.timeout_box.setRange(5, 180)
+        self.timeout_box.setValue(40)
+        self.timeout_box.setSuffix(" 秒")
+        self.timeout_box.setFixedWidth(96)
+        form.addWidget(self._label("超时"), 8, 0)
+        form.addWidget(self.timeout_box, 8, 1, Qt.AlignmentFlag.AlignLeft)
+        layout.addLayout(form)
+
+        layout.addWidget(hdivider())
+
+        self.message = QLabel("")
+        self.message.setWordWrap(True)
+        self.message.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        layout.addWidget(self.message)
+
+        buttons = QHBoxLayout()
+        self.test_btn = QPushButton("测试连接")
+        self.test_btn.setProperty("role", "ghost")
+        self.test_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.test_btn.clicked.connect(self.test_connection)
+        self.save_btn = QPushButton("保存设置")
+        self.save_btn.setProperty("role", "primary")
+        self.save_btn.setFixedWidth(120)
+        self.save_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.save_btn.clicked.connect(self.save)
+        buttons.addWidget(self.test_btn)
+        buttons.addWidget(self.save_btn)
+        buttons.addStretch(1)
+        self.role_label = QLabel("")
+        self.role_label.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        buttons.addWidget(self.role_label)
+        layout.addLayout(buttons)
+
+        self.notice = QLabel("")
+        self.notice.setWordWrap(True)
+        self.notice.setStyleSheet("color:#B54708; font-size:9pt;")
+        self.notice.hide()
+        layout.addWidget(self.notice)
+
+        root.addWidget(card)
+
+        server_card = QFrame()
+        server_card.setObjectName("Panel")
+        server_layout = QVBoxLayout(server_card)
+        server_layout.setContentsMargins(24, 18, 24, 18)
+        server_layout.setSpacing(6)
+        server_title = QLabel("服务器信息")
+        server_title.setObjectName("H2")
+        server_layout.addWidget(server_title)
+        self.server_info = QLabel("")
+        self.server_info.setStyleSheet(f"color:{MUTED}; font-size:9.5pt;")
+        self.server_info.setWordWrap(True)
+        server_layout.addWidget(self.server_info)
+        tip = QLabel("提示：Key 只保存在服务器端数据库，不会推送给其他客户端；"
+                     "换机器部署时在对应服务器上重新填写即可。")
+        tip.setWordWrap(True)
+        tip.setStyleSheet("color:#A5AABB; font-size:9pt;")
+        server_layout.addWidget(tip)
+        root.addWidget(server_card)
+        root.addStretch(1)
+
+    @staticmethod
+    def _label(text: str) -> QLabel:
+        label = QLabel(text)
+        label.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        return label
+
+    @staticmethod
+    def _hint(text: str) -> QLabel:
+        label = QLabel(text)
+        label.setWordWrap(True)
+        label.setStyleSheet("color:#A5AABB; font-size:8.5pt;")
+        return label
+
+    # ------------------------------------------------------------------ 数据
+    def reload(self):
+        self.tasks.run(lambda: self.client.call("settings.get"),
+                       self._on_loaded, self._on_error)
+
+    def _on_loaded(self, data):
+        ai = data.get("ai") or {}
+        self._admin = bool(ai.get("is_admin"))
+        self._presets = ai.get("presets") or []
+        self._loading = True
+        self.provider_box.clear()
+        for preset in self._presets:
+            self.provider_box.addItem(preset["name"], preset["id"])
+        self.provider_box.addItem("自定义", "custom")
+        provider = ai.get("provider") or "custom"
+        index = self.provider_box.findData(provider)
+        self.provider_box.setCurrentIndex(index if index >= 0 else self.provider_box.count() - 1)
+
+        self.chk_enabled.setChecked(bool(ai.get("enabled")))
+        self.base_edit.setText(ai.get("base_url", ""))
+        self.model_edit.setText(ai.get("model", ""))
+        self.timeout_box.setValue(int(ai.get("timeout", 40) or 40))
+        self._loading = False
+
+        self._has_key = bool(ai.get("has_key"))
+        self.clear_key.setVisible(self._has_key)
+        self.clear_key.setChecked(False)
+        self.key_edit.clear()
+        self.key_edit.setPlaceholderText(
+            f"已保存 {ai.get('key_hint')}，留空表示不修改" if self._has_key else "填这里，保存后只存在服务器端")
+
+        self._render_state(ai)
+        user = self.client.user or {}
+        self.role_label.setText(
+            f"{user.get('nickname', '')} · {'管理员' if self._admin else '普通用户'}")
+        self.server_info.setText(
+            f"地址 {self.client.host}:{self.client.port}　|　"
+            f"数据库 data/trade.db　|　Key 保存于服务器 settings 表")
+        self._apply_permissions()
+        if not self._admin:
+            self.notice.setText("当前账号不是管理员。只有第一个注册的账号（管理员）可以修改服务器级 AI 配置，"
+                                "你可以查看当前状态，但不能保存。")
+            self.notice.show()
+
+    def _render_state(self, ai: dict):
+        running = bool(ai.get("enabled") and ai.get("has_key") and ai.get("base_url"))
+        if running:
+            self.state_chip.setText("已启用 · 真实模型")
+            self.state_chip.setStyleSheet(
+                f"background:#EAFBF1; color:{SUCCESS}; border-radius:9px; padding:2px 10px; font-size:8.5pt;")
+            text = f"当前生效：{ai.get('model')}（{ai.get('key_hint')}）"
+        elif not ai.get("enabled"):
+            self.state_chip.setText("已关闭")
+            self.state_chip.setStyleSheet(
+                "background:#F2F3F7; color:#5B6178; border-radius:9px; padding:2px 10px; font-size:8.5pt;")
+            text = "当前生效：本地兜底（AI 能力已关闭）"
+        else:
+            self.state_chip.setText("本地兜底")
+            self.state_chip.setStyleSheet(
+                "background:#FFF4E5; color:#B54708; border-radius:9px; padding:2px 10px; font-size:8.5pt;")
+            text = "当前生效：本地兜底（未填写 API Key）"
+        if ai.get("updated_at"):
+            text += f"　|　最近保存：{ai['updated_at']}"
+        self.message.setText(text)
+        self.message.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+
+    def _apply_permissions(self):
+        for widget in (self.chk_enabled, self.provider_box, self.base_edit, self.model_edit,
+                       self.key_edit, self.show_key, self.timeout_box, self.test_btn,
+                       self.save_btn, self.clear_key):
+            widget.setEnabled(self._admin)
+
+    def _on_error(self, code, message):
+        self.message.setText(message)
+        self.message.setStyleSheet(f"color:{DANGER}; font-size:9pt;")
+
+    # ------------------------------------------------------------------ 交互
+    def _toggle_key_echo(self, shown: bool):
+        self.key_edit.setEchoMode(
+            QLineEdit.EchoMode.Normal if shown else QLineEdit.EchoMode.Password)
+
+    def _on_provider_changed(self):
+        if self._loading:
+            return
+        preset_id = self.provider_box.currentData()
+        preset = next((p for p in self._presets if p["id"] == preset_id), None)
+        if preset:
+            self.base_edit.setText(preset["base_url"])
+            self.model_edit.setText(preset["model"])
+
+    def _payload(self) -> dict:
+        payload = {
+            "enabled": self.chk_enabled.isChecked(),
+            "base_url": self.base_edit.text().strip(),
+            "model": self.model_edit.text().strip(),
+            "timeout": self.timeout_box.value(),
+        }
+        key = self.key_edit.text().strip()
+        if key:
+            payload["api_key"] = key
+        if self.clear_key.isChecked():
+            payload["clear_key"] = True
+        return payload
+
+    def save(self):
+        self.message.setText("保存中…")
+        self.message.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        self._set_busy(True)
+        self.tasks.run(lambda: self.client.call("settings.save", **self._payload()),
+                       self._on_saved, self._on_save_error)
+
+    def _on_saved(self, data):
+        self._set_busy(False)
+        ai = data.get("ai") or {}
+        self._on_loaded({"ai": ai})
+        state = "已启用，下一个请求开始调用真实模型" if data.get("ai", {}).get("effective") else "已保存（当前仍是本地兜底）"
+        self.message.setText(f"保存成功：{state}")
+        self.message.setStyleSheet(f"color:{SUCCESS}; font-size:9pt;")
+        self.key_edit.clear()
+        self.clear_key.setChecked(False)
+        self.changed.emit()
+
+    def _on_save_error(self, code, message):
+        self._set_busy(False)
+        self.message.setText(message)
+        self.message.setStyleSheet(f"color:{DANGER}; font-size:9pt;")
+
+    def test_connection(self):
+        self.message.setText("正在连接上游模型…")
+        self.message.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        self.test_btn.setEnabled(False)
+        self.test_btn.setText("测试中…")
+        payload = {"base_url": self.base_edit.text().strip(),
+                   "model": self.model_edit.text().strip(),
+                   "timeout": self.timeout_box.value()}
+        key = self.key_edit.text().strip()
+        if key:
+            payload["api_key"] = key
+        self.tasks.run(lambda: self.client.call("settings.test", **payload),
+                       self._on_tested, self._on_test_error)
+
+    def _on_tested(self, data):
+        self.test_btn.setEnabled(True)
+        self.test_btn.setText("测试连接")
+        self.message.setText(
+            f"连接成功 · {data.get('latency_ms')} ms · 模型 {data.get('model')} 返回：{data.get('reply')}")
+        self.message.setStyleSheet(f"color:{SUCCESS}; font-size:9pt;")
+
+    def _on_test_error(self, code, message):
+        self.test_btn.setEnabled(True)
+        self.test_btn.setText("测试连接")
+        self.message.setText(message)
+        self.message.setStyleSheet(f"color:{DANGER}; font-size:9pt;")
+
+    def _set_busy(self, busy: bool):
+        self.save_btn.setEnabled(not busy and self._admin)
+        self.save_btn.setText("保存中…" if busy else "保存设置")

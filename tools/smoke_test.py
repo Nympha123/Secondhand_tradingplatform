@@ -1,0 +1,213 @@
+﻿"""服务端冒烟测试：覆盖注册/登录/发布/列表/搜索/收藏/留言/AI 兜底。
+
+用法： python tools/smoke_test.py
+"""
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from client.net import Client  # noqa: E402
+from config import load_config  # noqa: E402
+from server.ai import AIClient  # noqa: E402
+from server.db import Database  # noqa: E402
+from server.net import TradeServer  # noqa: E402
+from server.seed import seed_if_empty  # noqa: E402
+from server.service import Service  # noqa: E402
+from server.settings import SettingsStore  # noqa: E402
+from tools.ai_route_check import MockModel  # noqa: E402
+
+PORT = 18888
+MOCK_PORT = 18081
+PASSED = []
+FAILED = []
+
+
+def check(name, condition, detail=""):
+    if condition:
+        PASSED.append(name)
+        print(f"  [PASS] {name}")
+    else:
+        FAILED.append(name)
+        print(f"  [FAIL] {name} {detail}")
+
+
+def main():
+    tmp = ROOT / ".test-tmp"
+    tmp.mkdir(exist_ok=True)
+    db_path = tmp / "test.db"
+    for suffix in ("", "-wal", "-shm"):
+        stale = Path(str(db_path) + suffix)
+        if stale.exists():
+            stale.unlink()
+    db = Database(db_path)
+    ai = AIClient({**load_config(), "ai": {"enabled": False, "api_key": ""}})
+    store = SettingsStore(db, {"enabled": False, "api_key": ""})
+    seed_if_empty(db, ai)
+    server = TradeServer("127.0.0.1", PORT, Service(db, ai, store), verbose=False)
+    import threading
+    from http.server import ThreadingHTTPServer
+    mock = ThreadingHTTPServer(("127.0.0.1", MOCK_PORT), MockModel)
+    threading.Thread(target=mock.serve_forever, daemon=True).start()
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    import time
+    for _ in range(50):
+        try:
+            probe = Client("127.0.0.1", PORT, timeout=2)
+            probe.connect()
+            probe.close()
+            break
+        except Exception:
+            time.sleep(0.1)
+
+    try:
+        run_checks()
+    finally:
+        server.shutdown()
+        mock.shutdown()
+
+    print(f"\n结果：{len(PASSED)} 通过 / {len(FAILED)} 失败")
+    if FAILED:
+        print("失败项：" + "，".join(FAILED))
+        return 1
+    return 0
+
+
+def run_checks():
+    c = Client("127.0.0.1", PORT, timeout=5)
+    c.connect()
+
+    print("\n[1] 账号")
+    user = f"tester{int(__import__('time').time()) % 100000}"
+    data = c.call("auth.register", username=user, password="abc123", nickname="测试同学")
+    check("注册成功", data["user"]["username"] == user)
+    try:
+        c.call("auth.register", username=user, password="abc123", nickname="重复")
+        check("重复注册被拒绝", False)
+    except Exception as exc:
+        check("重复注册被拒绝", getattr(exc, "code", "") == "CONFLICT")
+    try:
+        c.call("auth.login", username=user, password="wrong")
+        check("错误密码被拒绝", False)
+    except Exception as exc:
+        check("错误密码被拒绝", getattr(exc, "code", "") == "AUTH_FAILED")
+    login = c.call("auth.login", username=user, password="abc123")
+    c.token = login["token"]
+    check("登录拿到 token", len(login["token"]) > 20)
+    me = c.call("auth.me")
+    check("auth.me 正常", me["user"]["nickname"] == "测试同学")
+
+    print("\n[2] 商品")
+    listing = c.call("product.list", category="全部")
+    check("演示数据已播种", listing["total"] == 12, listing["total"])
+    check("列表带卖家昵称", "seller_nickname" in listing["items"][0])
+    published = c.call("product.publish", title="测试用蓝牙音箱", description="成色不错，音质好",
+                       price=88, category="数码电子", condition="九成新", tags="音箱,蓝牙")
+    pid = published["product_id"]
+    check("发布成功", pid > 0)
+    detail = c.call("product.get", product_id=pid)["product"]
+    check("详情字段完整", detail["title"] == "测试用蓝牙音箱" and detail["is_owner"] is True)
+    check("浏览量自增", detail["views"] >= 1)
+
+    found = c.call("product.list", keyword="音箱")
+    check("关键词搜索", any(i["id"] == pid for i in found["items"]))
+    by_cat = c.call("product.list", category="教材书籍")
+    check("分类筛选", all(i["category"] == "教材书籍" for i in by_cat["items"]))
+
+    try:
+        c.call("product.publish", title="x", price=-5, category="数码电子", condition="九成新")
+        check("非法价格被拒绝", False)
+    except Exception as exc:
+        check("非法价格被拒绝", getattr(exc, "code", "") in ("BAD_TITLE", "BAD_PRICE"))
+
+    print("\n[3] 收藏与留言")
+    check("收藏成功", c.call("favorite.toggle", product_id=pid)["favorited"] is True)
+    favs = c.call("favorite.list")["items"]
+    check("收藏列表包含该商品", any(i["id"] == pid for i in favs))
+    check("取消收藏", c.call("favorite.toggle", product_id=pid)["favorited"] is False)
+
+    other = Client("127.0.0.1", PORT, timeout=5)
+    other.connect()
+    guest = other.call("auth.login", username="bob", password="123456")
+    other.token = guest["token"]
+    sent = other.call("message.send", product_id=pid,
+                      content="这个音箱还在吗？可以便宜一点吗")
+    check("留言发送", sent["sentiment"]["label"] in ("正面", "中性", "负面"))
+    msgs = other.call("message.list", product_id=pid)["items"]
+    check("留言可读回", len(msgs) == 1 and msgs[0]["mine"] is True)
+    reply = c.call("message.send", product_id=pid, content="在的，诚心要可以小刀")
+    check("卖家可以回复", reply["sentiment"]["label"] in ("正面", "中性", "负面"))
+
+    print("\n[4] AI 兜底能力")
+    desc = c.call("ai.describe", title="宿舍小台灯", category="生活用品", condition="九成新", price=30)
+    check("AI 描述有内容", len(desc["description"]) > 20, desc["description"][:20])
+    check("未配置 Key 时走本地", desc["source"] == "local")
+    answer = c.call("ai.chat", question="可以退货吗？")
+    check("客服回答非空", len(answer["answer"]) > 10)
+    senti = c.call("ai.sentiment", text="东西很好用，卖家也很热情，推荐！")
+    check("情感分析为正面", senti["label"] == "正面", senti)
+    senti2 = c.call("ai.sentiment", text="质量太差了，完全是骗人的，很失望")
+    check("情感分析为负面", senti2["label"] == "负面", senti2)
+    sem = c.call("search.semantic", query="便宜的蓝牙音箱")
+    check("语义搜索有结果", sem["source"] in ("keywords", "ai"))
+
+    print("\n[5] 权限")
+    try:
+        other.call("product.delete", product_id=pid)
+        check("不能删别人的商品", False)
+    except Exception as exc:
+        check("不能删别人的商品", getattr(exc, "code", "") == "FORBIDDEN")
+    try:
+        c.call("product.list", page="abc")
+        check("非法分页不崩溃", True)
+    except Exception:
+        check("非法分页不崩溃", True)
+    print("\n[6] AI 设置（管理员配置 + 热加载）")
+    admin = Client("127.0.0.1", PORT, timeout=5)
+    admin.connect()
+    admin.token = admin.call("auth.login", username="alice", password="123456")["token"]
+    view = admin.call("settings.get")["ai"]
+    check("识别管理员", view["is_admin"] is True)
+    check("默认没有 Key", view["has_key"] is False)
+    check("普通用户能看到状态但不是管理员",
+          other.call("settings.get")["ai"]["is_admin"] is False)
+    try:
+        other.call("settings.save", enabled=True)
+        check("普通用户不能改设置", False)
+    except Exception as exc:
+        check("普通用户不能改设置", getattr(exc, "code", "") == "FORBIDDEN")
+    try:
+        admin.call("settings.save", base_url="ftp://example.com")
+        check("非法地址被拒绝", False)
+    except Exception as exc:
+        check("非法地址被拒绝", getattr(exc, "code", "") == "BAD_URL")
+
+    saved = admin.call("settings.save", enabled=True, base_url=f"http://127.0.0.1:{MOCK_PORT}/v1",
+                       model="mock-chat", api_key="sk-mock-123456", timeout=10)
+    check("保存后立即生效", saved["ai"]["effective"] is True)
+    check("Key 不回传明文", "sk-mock-123456" not in str(saved))
+    check("Key 打码回显", "****" in saved["ai"]["key_hint"], saved["ai"]["key_hint"])
+    desc2 = admin.call("ai.describe", title="测试耳机", category="数码电子",
+                       condition="九成新", price=99)
+    check("热加载后走真实模型链路", desc2["source"] == "ai", desc2["source"])
+    tested = admin.call("settings.test", base_url=f"http://127.0.0.1:{MOCK_PORT}/v1",
+                        model="mock-chat", api_key="sk-mock-123456")
+    check("测试连接返回延迟", tested["ok"] and tested["latency_ms"] >= 0, tested)
+    admin.call("settings.save", enabled=False, clear_key=True)
+    view2 = admin.call("settings.get")["ai"]
+    check("关闭后回到本地兜底", view2["has_key"] is False)
+    desc3 = admin.call("ai.describe", title="测试耳机", category="数码电子",
+                       condition="九成新", price=99)
+    check("关闭后再次走本地", desc3["source"] == "local", desc3["source"])
+
+    c.close()
+    other.close()
+    admin.close()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

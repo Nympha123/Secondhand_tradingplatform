@@ -1,0 +1,234 @@
+"""大语言模型调用封装：OpenAI 兼容接口 + 无网络时的本地兜底。
+
+设计原则：AI 只做"增强"，任何一个接口失败都不能让业务中断，
+因此所有方法都保证返回可用结果，并通过 source 字段标明来源（ai / local）。
+"""
+import json
+import re
+import time
+import urllib.error
+import urllib.request
+
+POSITIVE = ("好", "满意", "喜欢", "便宜", "快", "新", "赞", "不错", "值得", "靠谱",
+            "热情", "推荐", "实惠", "完好", "及时", "方便", "谢谢", "棒", "合适", "清晰")
+NEGATIVE = ("差", "慢", "贵", "坏", "破损", "假", "骗", "失望", "垃圾", "吵", "脏",
+            "退货", "投诉", "烂", "坑", "后悔", "敷衍", "缺", "划痕", "异味")
+NEGATIONS = ("不", "没", "别", "无", "未")
+
+
+class AIClient:
+    def __init__(self, cfg: dict):
+        ai_cfg = cfg.get("ai", {}) if cfg else {}
+        self.enabled = bool(ai_cfg.get("enabled", False))
+        self.base_url = str(ai_cfg.get("base_url", "")).rstrip("/")
+        self.api_key = str(ai_cfg.get("api_key", "")).strip()
+        self.model = str(ai_cfg.get("model", "deepseek-chat"))
+        self.timeout = float(ai_cfg.get("timeout", 40))
+
+    @property
+    def available(self) -> bool:
+        return bool(self.enabled and self.api_key and self.base_url)
+
+    # ------------------------------------------------------------------ 底层
+    def _chat(self, messages, temperature=0.7, max_tokens=500):
+        if not self.available:
+            return None
+        payload = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+            "stream": False,
+        }
+        req = urllib.request.Request(
+            self.base_url + "/chat/completions",
+            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": "Bearer " + self.api_key,
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+            content = body["choices"][0]["message"]["content"]
+            return content.strip() if isinstance(content, str) and content.strip() else None
+        except (urllib.error.URLError, TimeoutError, KeyError, IndexError,
+                json.JSONDecodeError, OSError, ValueError):
+            return None
+
+    @staticmethod
+    def _clean(text: str) -> str:
+        text = text.strip().strip('"').strip("“”")
+        text = re.sub(r"^\s*(商品描述|描述)[:：]\s*", "", text)
+        return text.strip()
+
+    def ping(self):
+        """用一次极小的对话验证地址、Key、模型是否可用，返回 (回复, 耗时毫秒)。"""
+        started = time.perf_counter()
+        reply = self._chat([{"role": "user", "content": "只回复两个字：OK"}],
+                           temperature=0, max_tokens=8)
+        cost = int((time.perf_counter() - started) * 1000)
+        return reply, cost
+
+    # ------------------------------------------------------- 智能生成商品描述
+    def generate_description(self, title, category, condition, price):
+        prompt = (
+            "你是校园二手交易平台的文案助手。请为下面这件二手商品写一段 80~120 字的中文描述，"
+            "要求：1) 开头一句话点明物品和成色；2) 中间说明适用场景或使用情况；3) 结尾说明交易方式"
+            "（校内面交、可小刀等），语气真诚、不夸大，不要使用 emoji，不要分点编号。\n"
+            f"商品名称：{title}\n分类：{category}\n成色：{condition}\n价格：{price} 元"
+        )
+        text = self._chat(
+            [{"role": "system", "content": "你是严谨、真诚的二手商品文案写手。"},
+             {"role": "user", "content": prompt}],
+            temperature=0.8,
+            max_tokens=400,
+        )
+        if text:
+            return self._clean(text), "ai"
+        return self._local_description(title, category, condition, price), "local"
+
+    @staticmethod
+    def _local_description(title, category, condition, price):
+        price = float(price or 0)
+        scene = {
+            "教材书籍": "书页完整、笔记不多，完全不影响阅读，适合本学期要上这门课的同学",
+            "数码电子": "功能一切正常，配件齐全，日常使用没有明显问题",
+            "生活用品": "日常使用痕迹很少，清洁后即可直接使用",
+            "运动器材": "使用频率不高，结构和手感都保持得不错",
+            "服饰鞋包": "尺码合适的话上身效果很好，没有明显磨损",
+            "乐器文娱": "平时很爱惜，音准和外观都维护得不错",
+            "其他": "整体状态良好，细节可以私聊我再拍给你看",
+        }.get(category, "整体状态良好，细节可以私聊我再拍给你看")
+        return (
+            f"出一件{title}，{condition}，{scene}。"
+            f"现价 {price:g} 元，比原价划算不少，适合预算有限又想用好东西的同学。"
+            "校内可当面交易，看货满意再付款，诚心要的价格可以小刀，非诚勿扰～"
+        )
+
+    # ------------------------------------------------------------- 智能客服
+    def answer_question(self, question, context=""):
+        system = (
+            "你是校园二手交易平台的客服助手，语气礼貌简洁，回答控制在 120 字以内。"
+            "平台规则：校内当面交易，验货后付款；不支持快递发货；发布商品免费；"
+            "交易纠纷请先与卖家协商，协商不成可联系管理员；平台不收取任何中介费。"
+        )
+        prompt = question if not context else f"商品信息：{context}\n用户问题：{question}"
+        text = self._chat(
+            [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+            temperature=0.3,
+            max_tokens=400,
+        )
+        if text:
+            return self._clean(text), "ai"
+        return self._local_answer(question), "local"
+
+    @staticmethod
+    def _local_answer(question):
+        q = question or ""
+        rules = [
+            (("退货", "退款", "退换"), "二手商品一经当面验货成交，原则上不支持无理由退货；"
+                                     "如果实物与描述明显不符，请保留聊天记录并联系管理员协助处理。"),
+            (("面交", "在哪", "地点", "交易", "见面"), "推荐在图书馆、食堂、宿舍楼下等人流较多的地方当面交易，"
+                                                    "验货无误后再付款，尽量避免夜间单独见面。"),
+            (("便宜", "优惠", "刀", "降价"), "价格由卖家自主设置，你可以直接在商品详情页留言或私信卖家商量，"
+                                          "礼貌说明心理价位成功率更高。"),
+            (("快递", "邮寄", "发货"), "平台目前只支持校内当面交易，不提供快递发货服务，这样能避免运输损坏和纠纷。"),
+            (("支付", "付款", "转账"), "建议当面验货后使用微信或支付宝转账，不要提前付款，也不要脱离平台私下大额交易。"),
+            (("发布", "上架", "怎么卖"), "点击首页右上角「发布商品」，填写名称、分类、成色和价格即可；"
+                                       "描述不会写可以点「AI 生成描述」自动生成。"),
+            (("安全", "被骗", "骗子"), "请坚持当面交易、验货付款；对方要求先付定金、发陌生链接或扫码的，基本可以判定为诈骗。"),
+            (("收藏", "关注"), "在商品卡片或详情页点击 ♥ 即可收藏，之后在左侧「我的收藏」里统一查看。"),
+        ]
+        for keys, answer in rules:
+            if any(k in q for k in keys):
+                return answer
+        return ("这个问题我记下了。你可以先在商品详情页给卖家留言，也可以联系管理员；"
+                "如果是交易流程问题，建议优先选择校内当面交易、验货后付款。")
+
+    # ----------------------------------------------------------- 情感分析
+    def sentiment(self, text):
+        label, score = self._local_sentiment(text)
+        if self.available and len(text or "") >= 4:
+            raw = self._chat(
+                [{"role": "system", "content": "你是中文情感分类器。只输出一个 JSON："
+                                               '{"label":"正面|中性|负面","score":0到1的小数}'},
+                 {"role": "user", "content": f"判断这句话的情感倾向：{text}"}],
+                temperature=0,
+                max_tokens=60,
+            )
+            parsed = self._parse_sentiment(raw)
+            if parsed:
+                return parsed[0], parsed[1], "ai"
+        return label, score, "local"
+
+    @staticmethod
+    def _parse_sentiment(raw):
+        if not raw:
+            return None
+        match = re.search(r"\{.*\}", raw, re.S)
+        if not match:
+            return None
+        try:
+            obj = json.loads(match.group(0))
+        except json.JSONDecodeError:
+            return None
+        label = str(obj.get("label", "")).strip()
+        if label not in ("正面", "中性", "负面"):
+            return None
+        try:
+            score = max(0.0, min(1.0, float(obj.get("score", 0.6))))
+        except (TypeError, ValueError):
+            score = 0.6
+        return label, round(score, 2)
+
+    @staticmethod
+    def _local_sentiment(text):
+        text = text or ""
+        pos = neg = 0
+        for i, ch in enumerate(text):
+            window = text[max(0, i - 2):i]
+            negated = any(n in window for n in NEGATIONS)
+            if ch in POSITIVE or any(w in text[i:i + 2] for w in POSITIVE):
+                pos += -1 if negated else 1
+            if ch in NEGATIVE or any(w in text[i:i + 2] for w in NEGATIVE):
+                neg += -1 if negated else 1
+        if pos == 0 and neg == 0:
+            return "中性", 0.5
+        total = pos + neg
+        score = round(min(0.98, 0.5 + 0.4 * (pos - neg) / max(1, total)), 2)
+        if pos > neg:
+            return "正面", score
+        if neg > pos:
+            return "负面", round(1 - score, 2)
+        return "中性", 0.5
+
+    # --------------------------------------------------------- 语义检索重排
+    def rerank(self, query, items):
+        """让模型从候选里挑出真正相关的前 N 个；失败返回 None 由上层回退。"""
+        if not (self.available and items):
+            return None
+        lines = [f"{it['id']}. {it['title']} / {it['category']} / {it['description'][:60]}"
+                 for it in items[:20]]
+        prompt = ("用户想找的商品：" + query + "\n候选商品：\n" + "\n".join(lines) +
+                  "\n请只输出与需求相关商品 id 的 JSON 数组，按相关度从高到低排列，"
+                  "最多 10 个；如果都不相关输出 []。")
+        raw = self._chat(
+            [{"role": "system", "content": "你是二手商品检索排序器，只输出 JSON 数组。"},
+             {"role": "user", "content": prompt}],
+            temperature=0,
+            max_tokens=200,
+        )
+        if not raw:
+            return None
+        match = re.search(r"\[[^\]]*\]", raw, re.S)
+        if not match:
+            return None
+        try:
+            ids = json.loads(match.group(0))
+        except json.JSONDecodeError:
+            return None
+        valid = {it["id"] for it in items}
+        return [int(i) for i in ids if isinstance(i, (int, float)) and int(i) in valid]
