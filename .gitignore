@@ -35,3 +35,9 @@ cloudrun/mobile/
 cloudrun/config.py
 cloudrun_detail.json
 cloudrun_local.*
+
+build_onefile/
+mobile/releases/*.apk
+mobile/releases/*.exe
+mobile/releases/*.zip
+!mobile/releases/latest.json

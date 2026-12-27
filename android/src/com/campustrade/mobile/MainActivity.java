@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
@@ -18,6 +19,8 @@ public class MainActivity extends Activity {
     /** 部署在 CloudBase 云托管的公网地址；打不开时回退到 APK 内置离线页。 */
     private static final String CLOUD_URL = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/";
     private static final String LOCAL_URL = "file:///android_asset/www/index.html";
+    private static final int APP_VERSION_CODE = 3;
+    private static final String APP_VERSION_NAME = "1.3.0";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -61,6 +64,26 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
+        // 暴露给 H5 的版本桥：用于判断 APK 是否有新版本、以及打开下载链接
+        web.addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public String getVersionCode() {
+                return String.valueOf(APP_VERSION_CODE);
+            }
+
+            @JavascriptInterface
+            public String getVersionName() {
+                return APP_VERSION_NAME;
+            }
+
+            @JavascriptInterface
+            public void openUrl(String url) {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                } catch (Exception ignored) {
+                }
+            }
+        }, "AndroidBridge");
         setContentView(web);
         web.loadUrl(CLOUD_URL);
     }

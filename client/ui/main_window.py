@@ -1,7 +1,12 @@
 """主窗口：顶部搜索栏 + 左侧导航 + 六个功能页面。"""
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal
-from PyQt6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton,
-                             QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
+import json
+import os
+import urllib.request
+
+from PyQt6.QtCore import Qt, QTimer, QUrl, pyqtSignal
+from PyQt6.QtGui import QDesktopServices
+from PyQt6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
+                             QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
 from client.ui.dialogs import AssistantDialog, DetailDialog, PublishDialog
 from client.ui.pages import (FavoritesPage, HomePage, MessagesPage, MyProductsPage,
@@ -20,6 +25,7 @@ class MainWindow(QMainWindow):
     def __init__(self, client):
         super().__init__()
         self.client = client
+        self.is_guest = not bool(getattr(client, "token", None))
         self.tasks = TaskRunner(self)
         self.meta = {"categories": [], "conditions": [], "ai_ready": False}
         self.pages = []
@@ -27,7 +33,9 @@ class MainWindow(QMainWindow):
         self.unread = 0
         self._unread_busy = False
 
-        self.setWindowTitle("校园易物 · 校园二手交易平台")
+        from version import APP_VERSION
+        self._update_checked = False
+        self.setWindowTitle(f"校园易物 · 校园二手交易平台 v{APP_VERSION}")
         self.resize(1320, 860)
         self.setMinimumSize(1120, 720)
         self._build()
@@ -38,6 +46,57 @@ class MainWindow(QMainWindow):
         self._unread_timer = QTimer(self)
         self._unread_timer.timeout.connect(self._refresh_unread)
         self._unread_timer.start(15000)
+        # 启动后自动检查云端更新清单（失败时静默，不影响本地版使用）
+        QTimer.singleShot(2500, lambda: self.check_for_updates(False))
+
+    # ------------------------------------------------------------ 版本更新
+    def check_for_updates(self, manual: bool = False):
+        """读取云端 latest.json 并对比当前客户端版本；manual=True 时给出反馈。"""
+        if self._update_checked and not manual:
+            return
+        self._update_checked = True
+        from version import APP_VERSION, UPDATE_MANIFEST_URL
+        url = os.environ.get("CT_UPDATE_URL") or UPDATE_MANIFEST_URL
+
+        def fetch():
+            req = urllib.request.Request(
+                url, headers={"User-Agent": f"CampusTradeDesktop/{APP_VERSION}"})
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+
+        self.tasks.run(fetch,
+                       lambda data: self._handle_update_manifest(data, manual),
+                       lambda code, message: (self.toast.show_text(
+                           "检查更新失败，本地版仍可正常使用") if manual else None))
+
+    def _handle_update_manifest(self, data, manual=False):
+        from version import APP_VERSION, is_newer
+        info = (data or {}).get("windows") or {}
+        latest = str(info.get("version") or (data or {}).get("version") or "")
+        if not latest:
+            if manual:
+                self.toast.show_text("更新清单格式异常")
+            return
+        if not is_newer(latest, APP_VERSION):
+            if manual:
+                self.toast.show_text(f"当前已是最新版本 v{APP_VERSION}")
+            return
+        notes = data.get("notes") or []
+        self._last_update_prompt = latest
+        text = "\n".join("• " + str(n) for n in notes)
+        box = QMessageBox(self)
+        box.setWindowTitle("发现新版本")
+        box.setIcon(QMessageBox.Icon.Information)
+        box.setText(f"发现新版本 v{latest}（当前 v{APP_VERSION}）")
+        box.setInformativeText(f"更新内容：\n{text}\n\n是否前往下载安装包？")
+        download = box.addButton("立即下载", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton("稍后再说", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        if box.clickedButton() is download:
+            url = str(info.get("url") or (data or {}).get("web_url") or "")
+            if url:
+                QDesktopServices.openUrl(QUrl(url))
+                self.toast.show_text("已在浏览器打开下载页")
 
     # ------------------------------------------------------------------ 构建
     def _build(self):
@@ -111,6 +170,9 @@ class MainWindow(QMainWindow):
         publish.setProperty("role", "primary")
         publish.setCursor(Qt.CursorShape.PointingHandCursor)
         publish.clicked.connect(self.open_publish)
+        if self.is_guest:
+            publish.setEnabled(False)
+            publish.setToolTip("游客模式仅支持浏览，登录后可发布商品")
         layout.addWidget(publish)
 
         self.avatar_btn = QPushButton("?")
@@ -133,7 +195,7 @@ class MainWindow(QMainWindow):
         layout.setSpacing(6)
 
         user = self.client.user or {}
-        nickname = user.get("nickname") or user.get("username") or "同学"
+        nickname = "游客" if self.is_guest else (user.get("nickname") or user.get("username") or "同学")
         who = QWidget()
         who_layout = QHBoxLayout(who)
         who_layout.setContentsMargins(6, 0, 6, 8)
@@ -148,7 +210,7 @@ class MainWindow(QMainWindow):
         text.setSpacing(0)
         nick = QLabel(nickname)
         nick.setStyleSheet("font-weight:600; font-size:10pt;")
-        handle = QLabel("@" + str(user.get("username", "")))
+        handle = QLabel("未登录 · 仅浏览" if self.is_guest else "@" + str(user.get("username", "")))
         handle.setStyleSheet(f"color:{MUTED}; font-size:8.5pt;")
         text.addWidget(nick)
         text.addWidget(handle)
@@ -168,6 +230,9 @@ class MainWindow(QMainWindow):
             btn.clicked.connect(lambda _, i=index: self.switch_page(i))
             layout.addWidget(btn)
             self.nav_buttons.append(btn)
+            if self.is_guest and index != PAGE_HOME:
+                btn.setEnabled(False)
+                btn.setToolTip("游客模式仅支持浏览，登录后可使用该功能")
 
         layout.addStretch(1)
         layout.addWidget(hdivider())
@@ -180,7 +245,14 @@ class MainWindow(QMainWindow):
         ai.clicked.connect(self.open_assistant)
         layout.addWidget(ai)
 
-        logout = QPushButton("    退出登录")
+        update = QPushButton("    检查更新")
+        update.setProperty("role", "nav")
+        update.setFixedHeight(40)
+        update.setCursor(Qt.CursorShape.PointingHandCursor)
+        update.clicked.connect(lambda: self.check_for_updates(True))
+        layout.addWidget(update)
+
+        logout = QPushButton("    返回登录" if self.is_guest else "    退出登录")
         logout.setProperty("role", "nav")
         logout.setFixedHeight(40)
         logout.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -226,6 +298,9 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ 导航
     def switch_page(self, index: int):
+        if self.is_guest and index != PAGE_HOME:
+            self.toast.show_text("游客模式仅支持浏览商品，登录后可使用该功能")
+            return
         self.stack.setCurrentIndex(index)
         for i, btn in enumerate(self.nav_buttons):
             btn.setProperty("active", i == index)
@@ -243,7 +318,7 @@ class MainWindow(QMainWindow):
 
     def _refresh_unread(self):
         """轮询未读消息数，更新左侧导航上的提醒。"""
-        if self._unread_busy:
+        if self.is_guest or self._unread_busy:
             return
         self._unread_busy = True
 
@@ -273,6 +348,9 @@ class MainWindow(QMainWindow):
                        lambda c, m: self.statusBar().showMessage(m))
 
     def _refresh_profile(self):
+        if self.is_guest:
+            return
+
         def ok(data):
             user = data.get("user") or {}
             self.profile.refresh(user, data.get("stats") or {}, self.meta.get("ai_ready", False))
@@ -311,6 +389,9 @@ class MainWindow(QMainWindow):
         self._refresh_unread()
 
     def open_publish(self):
+        if self.is_guest:
+            self.toast.show_text("游客模式仅支持浏览，登录后可发布商品")
+            return
         if not self.meta.get("categories"):
             self.toast.show_text("正在读取分类，请稍候")
             return
@@ -323,6 +404,10 @@ class MainWindow(QMainWindow):
             self._refresh_profile()
 
     def toggle_favorite(self, product_id: int, favorited: bool):
+        if self.is_guest:
+            self.toast.show_text("游客模式仅支持浏览，登录后可收藏商品")
+            self.home.reload()
+            return
         self.tasks.run(lambda: self.client.call("favorite.toggle", product_id=product_id),
                        lambda data: self._on_favorite(data, favorited),
                        lambda c, m: self.toast.show_text(m))
@@ -349,12 +434,21 @@ class MainWindow(QMainWindow):
         self._refresh_unread()
 
     def open_assistant(self):
+        if self.is_guest:
+            self.toast.show_text("游客模式仅支持浏览，登录后可使用 AI 客服")
+            return
         dialog = AssistantDialog(self.client, parent=self)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.show()
 
     # ------------------------------------------------------------------ 退出
     def do_logout(self):
+        if self.is_guest:
+            self.client.token = None
+            self.client.close()
+            self.logged_out.emit()
+            return
+
         def done(_):
             self.client.token = None
             self.client.close()

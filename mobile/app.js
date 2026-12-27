@@ -1,5 +1,6 @@
-﻿'use strict';
-/* 校园易物 移动版：单页 H5，复用同一套后端 action（经 HTTP /api/<action>） */
+'use strict';
+/* 校园易物 移动版/网页版：单页 H5，复用同一套后端 action（经 HTTP /api/<action>） */
+const WEB_VERSION = '1.3.0';
 const CATEGORY_COLORS = {
   '教材书籍': ['#EEF2FF', '#4F46E5'], '数码电子': ['#E8F4FF', '#1570EF'], '生活用品': ['#EAFBF1', '#12B76A'],
   '运动器材': ['#FFF4E5', '#F79009'], '服饰鞋包': ['#FDECF3', '#DB2777'], '乐器文娱': ['#F3EDFF', '#7C3AED'],
@@ -15,10 +16,12 @@ const S = {
   apiBase: localStorage.getItem('ct_api') || (new URLSearchParams(location.search).get('api') || ''),
   authTab: 'login',
   tab: 'home',
-  keyword: '', semantic: false, category: '全部', condition: '', min_price: '', max_price: '',
+  keyword: '', semantic: false, category: '全部', condition: '', min_price: '', max_price: '', sort: 'new',
   products: [], homeSub: '', detail: null, detailId: 0, detailMsgs: [], unread: 0,
   pubImage: '', pubThumb: '', pubPreview: '', pubEstimate: null, pubTrend: null,
   inbox: [], stats: null, sentiment: null,
+  latestManifest: null, updateNotified: false, mine: [], mineStatus: 'all',
+  assistantMsgs: [], assistantProduct: null, assistantBusy: false,
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -66,13 +69,22 @@ function renderLogin() {
       <label class="field">密码<input id="lpass" type="password" placeholder="123456" autocomplete="current-password"></label>
       <div class="error" id="lerr"></div>
       <button class="btn primary block" id="doLogin">${reg ? '注册并登录' : '登 录'}</button>
+      <button class="btn block ghost" id="guestBtn" style="margin-top:8px">👀 游客先逛逛（仅浏览）</button>
       <p class="hint" style="margin-top:10px">演示账号：alice / bob / carol，密码均为 123456。手机请填电脑的局域网 IP（如 http://192.168.1.5:8765）。</p>
     </div>
+    <div class="card" style="margin-top:12px">
+      <div class="dl-title">下载客户端</div>
+      <div class="dl-links" id="dlLinks"><span class="hint">正在获取最新版本…</span></div>
+      <p class="hint" style="margin-top:8px">网页版、Android APK、Windows 安装包功能一致；本地版保留在安装包与项目目录中，云端不可用时仍可离线演示。</p>
+    </div>
   </div>`;
+  renderDownloadLinks();
+  if (!S.latestManifest) loadManifest().then(renderDownloadLinks);
   $('#tabLogin').onclick = () => { S.authTab = 'login'; renderLogin(); };
   $('#tabReg').onclick = () => { S.authTab = 'register'; renderLogin(); };
   $('#doLogin').onclick = doLogin;
   $('#lpass').onkeydown = e => { if (e.key === 'Enter') doLogin(); };
+  $('#guestBtn').onclick = () => { S.guest = true; S.token = ''; S.user = null; enterApp(); };
 }
 async function doLogin() {
   const srv = $('#srv').value.trim(); const u = $('#luser').value.trim(); const p = $('#lpass').value;
@@ -86,7 +98,7 @@ async function doLogin() {
       await api('auth.register', { username: u, password: p, nickname: nick }, false);
     }
     const d = await api('auth.login', { username: u, password: p }, false);
-    S.token = d.token; S.user = d.user; saveAuth();
+    S.token = d.token; S.user = d.user; S.guest = false; saveAuth();
     enterApp();
   } catch (e) { errEl.textContent = e.message || '登录失败'; btn.disabled = false; btn.textContent = S.authTab === 'register' ? '注册并登录' : '登 录'; }
 }
@@ -96,16 +108,17 @@ function enterApp() {
   $('#tabbar').hidden = false;
   bindTabbar();
   S.tab = 'home';
-  refreshUnread();
+  if (!S.guest) refreshUnread();
   setTab('home');
+  loadManifest().then(() => checkForUpdates());
   if (enterApp._timer) clearInterval(enterApp._timer);
-  enterApp._timer = setInterval(refreshUnread, 15000);
+  if (!S.guest) enterApp._timer = setInterval(refreshUnread, 15000);
 }
 let tabsBound = false;
 function bindTabbar() {
   if (tabsBound) return; tabsBound = true;
   $$('#tabbar button').forEach(b => b.addEventListener('click', () => {
-    if (!S.token) return;
+    if (!S.token && !S.guest) return;
     setTab(b.dataset.tab);
   }));
 }
@@ -113,12 +126,17 @@ function setTab(tab) {
   S.tab = tab;
   $$('#tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   window.scrollTo(0, 0);
+  if (S.guest && (tab === 'favorites' || tab === 'publish' || tab === 'messages')) { renderGuestGate(tab); return; }
+  if (S.guest && tab === 'me') { renderGuestMe(); return; }
   if (tab === 'home') renderHome();
   else if (tab === 'favorites') renderFavorites();
   else if (tab === 'publish') renderPublish();
   else if (tab === 'messages') renderMessages();
   else if (tab === 'me') renderMe();
   else if (tab === 'detail') renderDetail();
+  else if (tab === 'mine') renderMine();
+  else if (tab === 'assistant') renderAssistant();
+  else if (tab === 'settings') renderSettings();
 }
 function updateBadge() {
   const b = $('#badge'); if (!b) return;
@@ -127,6 +145,68 @@ function updateBadge() {
 async function refreshUnread() {
   if (!S.token) return;
   try { const d = await api('message.unread'); S.unread = d.count || 0; updateBadge(); } catch (e) { /* 忽略轮询失败 */ }
+}
+
+/* ============================ 版本检测 / 下载中心 ============================ */
+async function loadManifest(force) {
+  if (S.latestManifest && !force) return S.latestManifest;
+  try {
+    const r = await fetch('releases/latest.json?ts=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return null;
+    S.latestManifest = await r.json();
+  } catch (e) { /* 离线 / file:// 内置页拿不到清单：静默，不影响本地功能 */ }
+  return S.latestManifest;
+}
+function openExternal(url) {
+  if (!url) return;
+  if (window.AndroidBridge && window.AndroidBridge.openUrl) { window.AndroidBridge.openUrl(url); return; }
+  window.open(url, '_blank');
+}
+function renderDownloadLinks() {
+  const boxes = $$('.dl-links'); if (!boxes.length) return;
+  const m = S.latestManifest;
+  if (!m) { boxes.forEach(box => { box.innerHTML = '<span class="hint">暂未取到下载清单，请稍后刷新</span>'; }); return; }
+  const win = m.windows || {}, apk = m.android || {};
+  const html = `
+    <a class="dl-btn" href="${esc(apk.url || '#')}" target="_blank" rel="noopener">🤖 Android APK <small>v${esc(apk.version || '')}${apk.size ? ' · ' + Math.round(apk.size / 1024) + ' KB' : ''}</small></a>
+    <a class="dl-btn" href="${esc(win.url || '#')}" target="_blank" rel="noopener">🪟 Windows EXE <small>v${esc(win.version || '')}${win.size ? ' · ' + (win.size / 1048576).toFixed(1) + ' MB' : ''}</small></a>
+    <div class="hint">最新版：v${esc(m.version || '')} · ${esc(m.released_at || '')}。本地版保留在安装包/项目目录，云端不可用时可退回本地运行。</div>`;
+  boxes.forEach(box => { box.innerHTML = html; });
+}
+function compareVersion(a, b) {
+  const x = String(a).split('.').map(n => parseInt(n, 10) || 0);
+  const y = String(b).split('.').map(n => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+  return 0;
+}
+async function checkForUpdates(silent) {
+  if (silent === undefined) silent = true;
+  const m = await loadManifest(true);
+  if (!m) { if (!silent) toast('暂时无法获取更新清单（不影响使用）'); return; }
+  if (window.AndroidBridge && window.AndroidBridge.getVersionCode) {
+    const cur = parseInt(window.AndroidBridge.getVersionCode(), 10) || 0;
+    const target = parseInt((m.android || {}).version_code || 0, 10) || 0;
+    if (target > cur) showUpdateNotice(m, 'apk');
+    else if (!silent) toast('当前已是最新版本 v' + ((m.android || {}).version || ''));
+  } else {
+    const target = (m.web || {}).version || m.version || '0.0.0';
+    if (compareVersion(target, WEB_VERSION) > 0) showUpdateNotice(m, 'web');
+    else if (!silent) toast('当前已是最新版本 v' + WEB_VERSION);
+  }
+}
+function showUpdateNotice(m, kind) {
+  if (S.updateNotified) return; S.updateNotified = true;
+  const info = kind === 'apk' ? (m.android || {}) : { version: (m.web || {}).version || m.version, url: (m.web || {}).url || m.web_url || '' };
+  const old = document.getElementById('updateNotice'); if (old) old.remove();
+  const div = document.createElement('div');
+  div.id = 'updateNotice'; div.className = 'update-notice';
+  const notes = (m.notes || []).map(n => '· ' + esc(n)).join('<br>');
+  div.innerHTML = `<div class="un-body"><b>发现新版本 v${esc(info.version || '')}</b>
+    <div class="hint" style="margin:4px 0">${notes}</div>
+    <div class="un-btns"><a class="btn primary small" href="${esc(info.url || '#')}" target="_blank" rel="noopener">立即更新</a>
+    <button class="btn small" id="unLater">稍后再说</button></div></div>`;
+  document.body.appendChild(div);
+  const later = document.getElementById('unLater'); if (later) later.onclick = () => div.remove();
 }
 
 /* ============================ 首页 ============================ */
@@ -169,6 +249,12 @@ function renderHome() {
     <input id="pmax" inputmode="numeric" placeholder="最高价" value="${esc(S.max_price)}">
     <button class="btn primary" id="applyFilter">筛选</button>
   </div>
+  <div class="filters" style="margin-top:6px"><select id="sortSel" style="width:auto;flex:1">
+    <option value="new" ${S.sort === 'new' ? 'selected' : ''}>排序：最新发布</option>
+    <option value="price_asc" ${S.sort === 'price_asc' ? 'selected' : ''}>价格从低到高</option>
+    <option value="price_desc" ${S.sort === 'price_desc' ? 'selected' : ''}>价格从高到低</option>
+    <option value="views_desc" ${S.sort === 'views_desc' ? 'selected' : ''}>浏览最多</option>
+  </select></div>
   <div class="sub" id="homeSub2"></div>
   <div class="grid" id="grid"></div>`;
   bindCards($('#grid'));
@@ -180,6 +266,7 @@ function renderHome() {
   $('#applyFilter').onclick = () => {
     S.condition = $('#cond').value; S.min_price = $('#pmin').value.trim(); S.max_price = $('#pmax').value.trim(); S.semantic = false; loadHome(true);
   };
+  $('#sortSel').onchange = e => { S.sort = e.target.value; S.semantic = false; loadHome(); };
   loadHome();
 }
 async function loadHome(refreshChips) {
@@ -195,7 +282,7 @@ async function loadHome(refreshChips) {
       if (it.min_price != null) bits.push('≥¥' + it.min_price); if (it.max_price != null) bits.push('≤¥' + it.max_price);
       sub = `${items.length} 条 · ${d.source === 'ai' ? 'AI 重排' : '关键词匹配'} · 理解为：${bits.join(' ')}`;
     } else {
-      const params = { category: S.category, keyword: S.keyword, condition: S.condition, min_price: S.min_price || null, max_price: S.max_price || null, sort: 'new' };
+      const params = { category: S.category, keyword: S.keyword, condition: S.condition, min_price: S.min_price || null, max_price: S.max_price || null, sort: S.sort };
       const d = await api('product.list', params, !!S.token);
       items = d.items || [];
       sub = (S.keyword || S.category !== '全部' || S.condition || S.min_price || S.max_price) ? `${d.total} 件商品` : `在售 ${d.total} 件`;
@@ -224,9 +311,9 @@ async function openDetail(id) {
   try {
     const d = await api('product.get', { product_id: id });
     S.detail = d.product; S.detailId = id;
-    const m = await api('message.list', { product_id: id });
-    S.detailMsgs = m.items || [];
-    S.tab = 'detail'; renderDetail(); refreshUnread();
+    if (S.guest) { S.detailMsgs = []; }
+    else { const m = await api('message.list', { product_id: id }); S.detailMsgs = m.items || []; }
+    S.tab = 'detail'; renderDetail(); if (!S.guest) refreshUnread();
   } catch (e) { toast(e.message); }
 }
 function renderDetail() {
@@ -238,7 +325,8 @@ function renderDetail() {
     : p.status === 'sold' ? '<span class="chip gray">已售出</span>' : '<span class="chip green">在售</span>';
   const nextMap = { on_sale: ['reserved', '标记已预订'], reserved: ['sold', '标记已售出'], sold: ['on_sale', '重新上架'] };
   const nxt = nextMap[p.status] || nextMap.on_sale;
-  const msgs = S.detailMsgs.length ? S.detailMsgs.map(m => `
+  const msgs = S.guest ? '<div class="hint">👀 游客模式：登录后可查看留言并咨询卖家</div>'
+    : S.detailMsgs.length ? S.detailMsgs.map(m => `
     <div class="msg ${m.mine ? 'mine' : 'other'}">${m.mine ? '' : `<div class="who">${esc(m.from_nickname)}</div>`}
       <div>${esc(m.content)}</div>
       <div class="meta">${(() => { const t = (m.created_at || '').slice(5, 16); return esc(t + (m.sentiment ? ' · 情感：' + m.sentiment : '')); })()}</div></div>`).join('')
@@ -251,14 +339,17 @@ function renderDetail() {
   <div style="margin-top:6px"><span class="price">¥ ${p.price}</span></div>
   <div class="chips"><span class="chip">${esc(p.category)}</span><span class="chip">${esc(p.condition)}</span>${statusChip}
      <span class="hint" style="margin-left:auto">${p.views} 次浏览</span></div>
-  <div class="box"><h3>卖家 · ${esc(p.seller ? p.seller.nickname : '')}</h3><div class="hint">建议在图书馆、食堂等人多处当面交易，验货后再付款。</div></div>
+  <div class="box"><h3>卖家 · ${esc(p.seller ? p.seller.nickname : '')}</h3><div class="hint">建议在图书馆、食堂等人多处当面交易，验货后再付款。</div>
+    ${S.guest ? '' : '<button class="btn small ghost" id="aiBtn" style="margin-top:6px">🤖 问问 AI 客服</button>'}</div>
   <div class="box"><h3>商品描述</h3><div class="desc">${esc(p.description || '卖家没有填写描述。')}</div></div>
   ${p.is_owner ? `<div class="status-row"><button class="btn small" id="statusBtn">${nxt[1]}</button><button class="btn small danger" id="delBtn">下架商品</button></div>` : ''}
   <div class="box"><h3>留言咨询 <span class="hint">${S.detailMsgs.length} 条</span></h3><div class="msglist" id="msglist">${msgs}</div>
-    <div class="input-row"><input id="msgInput" placeholder="${p.is_owner ? '回复买家的留言…' : '问问成色、配件、能不能便宜…'}" ${p.is_owner && !S.detailMsgs.length ? 'disabled' : ''}>
-      <button class="btn primary" id="sendBtn" ${p.is_owner && !S.detailMsgs.length ? 'disabled' : ''}>发送</button></div></div>`;
+  ${S.guest ? '<div class="hint" style="margin-top:8px">登录后可收藏、留言咨询卖家。</div><button class="btn small primary" id="loginFromDetail" style="margin-top:6px">去登录 / 注册</button>' : `<div class="input-row"><input id="msgInput" placeholder="${p.is_owner ? '回复买家的留言…' : '问问成色、配件、能不能便宜…'}" ${p.is_owner && !S.detailMsgs.length ? 'disabled' : ''}>
+      <button class="btn primary" id="sendBtn" ${p.is_owner && !S.detailMsgs.length ? 'disabled' : ''}>发送</button></div>`}</div>`;
   $('#backBtn').onclick = () => setTab('home');
-  $('#favBtn').onclick = () => toggleFavorite(p.id);
+  $('#favBtn').onclick = () => { if (S.guest) toast('游客模式仅可浏览，登录后可收藏'); else toggleFavorite(p.id); };
+  if ($('#aiBtn')) $('#aiBtn').onclick = () => openAssistant(p);
+  if ($('#loginFromDetail')) $('#loginFromDetail').onclick = exitGuest;
   const ml = $('#msglist'); if (ml) ml.scrollTop = ml.scrollHeight;
   if ($('#sendBtn')) $('#sendBtn').onclick = sendMessage;
   if ($('#msgInput')) $('#msgInput').onkeydown = e => { if (e.key === 'Enter') sendMessage(); };
@@ -280,6 +371,49 @@ async function sendMessage() {
     inp.value = ''; toast('已发送' + (d.sentiment ? ' · 情感：' + d.sentiment.label : ''));
     await openDetail(S.detailId);
   } catch (e) { toast(e.message); inp.disabled = false; $('#sendBtn').disabled = false; }
+}
+
+/* ============================ AI 客服 ============================ */
+function openAssistant(product) {
+  S.assistantProduct = product || null;
+  S.assistantBack = product ? 'detail' : 'me';
+  const hello = (product && product.title) ? `你好，我是校园易物的 AI 助手。关于「${product.title}」或交易流程，有什么想问的？`
+    : '你好，我是校园易物的 AI 助手。交易流程、商品情况、售后规则都可以问我～';
+  S.assistantMsgs = [{ mine: false, name: 'AI 助手', text: hello }];
+  S.assistantBusy = false;
+  S.tab = 'assistant';
+  renderAssistant();
+}
+function renderAssistant() {
+  const p = S.assistantProduct;
+  const quick = ['怎么当面交易？', '价格能便宜吗？', '可以退货吗？'];
+  const bubbles = S.assistantMsgs.map(m => `<div class="msg ${m.mine ? 'mine' : 'other'}">${m.mine ? '' : `<div class="who">${esc(m.name || 'AI 助手')}</div>`}<div>${esc(m.text).replace(/\n/g, '<br>')}</div></div>`).join('');
+  $('#view').innerHTML = `
+  <div class="topbar"><button class="back" id="backBtn">‹</button><div class="page-title" style="margin:0">AI 客服</div><span class="hint" style="margin-left:auto">大模型 / 本地知识库兜底</span></div>
+  <div class="box"><div class="hint" style="margin-bottom:8px">${p ? '当前商品：' + esc(p.title) : '交易流程与规则咨询'}</div>
+    <div class="msglist" id="chatList" style="max-height:none">${bubbles}</div>
+    <div class="chips" style="margin-top:10px">${quick.map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+    <div class="input-row"><input id="aiInput" placeholder="${S.assistantBusy ? 'AI 正在思考…' : '输入你的问题…'}" ${S.assistantBusy ? 'disabled' : ''}><button class="btn primary" id="aiSend" ${S.assistantBusy ? 'disabled' : ''}>发送</button></div>
+    ${p ? '<button class="btn small ghost" id="toSeller" style="margin-top:8px">去给卖家留言提问 →</button>' : ''}</div>`;
+  $('#backBtn').onclick = () => { if (S.assistantBack === 'detail' && S.detail && S.detail.id === (p && p.id)) setTab('detail'); else setTab('me'); };
+  $('#aiSend').onclick = () => { const v = $('#aiInput').value; $('#aiInput').value = ''; sendAssistant(v); };
+  $('#aiInput').onkeydown = e => { if (e.key === 'Enter') { const v = e.target.value; e.target.value = ''; sendAssistant(v); } };
+  $$('#view [data-q]').forEach(b => b.onclick = () => sendAssistant(b.dataset.q));
+  if ($('#toSeller')) $('#toSeller').onclick = () => { if (p) openDetail(p.id); };
+  const cl = $('#chatList'); if (cl) cl.scrollTop = cl.scrollHeight;
+}
+async function sendAssistant(question) {
+  const q = (question || '').trim(); if (!q || S.assistantBusy) return;
+  S.assistantMsgs.push({ mine: true, text: q }); S.assistantBusy = true; renderAssistant();
+  try {
+    const payload = { question: q };
+    if (S.assistantProduct && S.assistantProduct.id) payload.product_id = S.assistantProduct.id;
+    const d = await api('ai.chat', payload);
+    S.assistantMsgs.push({ mine: false, name: 'AI 助手', text: d.answer || '' });
+  } catch (e) {
+    S.assistantMsgs.push({ mine: false, name: 'AI 助手', text: '（请求失败）' + e.message });
+  }
+  S.assistantBusy = false; renderAssistant();
 }
 
 /* ============================ 收藏 ============================ */
@@ -455,8 +589,37 @@ async function renderMessages() {
   } catch (e) { $('#inbox').innerHTML = `<div class="state-box">${esc(e.message)}</div>`; }
 }
 
+/* ============================ 游客模式 ============================ */
+function exitGuest() {
+  S.guest = false; S.token = ''; S.user = null; S.tab = 'home'; S.latestManifest = null;
+  renderLogin();
+}
+function renderGuestGate(tab) {
+  const titles = { favorites: '我的收藏', publish: '发布商品', messages: '我的消息' };
+  $('#view').innerHTML = `<div class="page-title">${titles[tab] || '需要登录'}</div>
+    <div class="box"><div class="state-box">👀 游客模式仅支持浏览商品与智能搜索<br><span class="hint">登录后可以使用收藏、发布、留言与 AI 客服</span></div>
+      <button class="btn primary block" id="gateLogin">去登录 / 注册</button>
+      <button class="btn block ghost" id="gateBack" style="margin-top:8px">继续逛逛</button></div>`;
+  $('#gateLogin').onclick = exitGuest;
+  $('#gateBack').onclick = () => setTab('home');
+}
+function renderGuestMe() {
+  $('#view').innerHTML = `<div class="page-title">我的 <small>游客模式</small></div>
+    <div class="card"><div style="display:flex;gap:12px;align-items:center"><div class="avatar">游</div>
+      <div><div style="font-size:18px;font-weight:700">游客</div><div class="hint">仅可浏览商品、筛选、智能搜索与查看详情</div></div></div>
+      <div class="hint" style="margin-top:8px">登录后可使用：收藏、发布、留言咨询、我的发布、AI 客服、情感看板。</div>
+      <button class="btn primary block" id="guestLogin" style="margin-top:10px">登录 / 注册</button></div>
+    <div class="box"><h3>下载客户端</h3><div class="dl-links"><span class="hint">正在获取最新版本…</span></div></div>
+    <div class="box"><h3>关于</h3><div class="hint">网页版 v${WEB_VERSION}。游客模式不会保存你的浏览记录。</div>
+      <button class="btn small" id="guestUpdate" style="margin-top:6px">检查更新</button></div>`;
+  $('#guestLogin').onclick = exitGuest;
+  $('#guestUpdate').onclick = () => checkForUpdates(false);
+  if (!S.latestManifest) loadManifest().then(renderDownloadLinks); else renderDownloadLinks();
+}
+
 /* ============================ 我的 ============================ */
 async function renderMe() {
+  if (S.guest) { renderGuestMe(); return; }
   $('#view').innerHTML = '<div class="page-title">我的</div><div id="mebox"><div class="state-box">加载中…</div></div>';
   try {
     const me = await api('auth.me');
@@ -478,13 +641,102 @@ async function renderMe() {
       </div>
       <div class="box"><h3>留言情感分布</h3>
         ${total ? bars : '<div class="hint">还没有收到买家留言；有人咨询后这里会显示正 / 中 / 负占比。</div>'}</div>
+      <div class="box"><h3>更多功能</h3>
+        <div class="chips">
+          <button class="chip action" id="toMine">📦 我的发布</button>
+          <button class="chip action" id="toAssistant">🤖 AI 客服</button>
+          <button class="chip action" id="toSettings">⚙️ 设置 / 修改密码</button>
+          <button class="chip action" id="checkUpdateBtn">🔄 检查更新</button>
+        </div>
+        <div class="hint" id="versionHint" style="margin-top:6px">${(window.AndroidBridge && window.AndroidBridge.getVersionName) ? 'Android 客户端 v' + esc(window.AndroidBridge.getVersionName()) : '网页版 v' + WEB_VERSION}</div>
+      </div>
+      <div class="box"><h3>下载客户端</h3><div class="dl-links" id="dlLinks2"><span class="hint">正在获取最新版本…</span></div></div>
       <div class="box"><h3>服务器</h3><div class="hint">${esc(apiBase())}</div>
         <button class="btn small danger" id="logoutBtn" style="margin-top:8px">退出登录</button></div>`;
     $('#logoutBtn').onclick = async () => {
       try { await api('auth.logout'); } catch (e) {}
-      S.token = ''; S.user = null; saveAuth(); S.tab = 'home'; renderLogin();
+      S.token = ''; S.user = null; saveAuth(); S.tab = 'home'; S.latestManifest = null; renderLogin();
     };
+    $('#toMine').onclick = () => { S.mine = []; S.tab = 'mine'; renderMine(); };
+    $('#toAssistant').onclick = () => openAssistant(null);
+    $('#toSettings').onclick = () => { S.tab = 'settings'; renderSettings(); };
+    $('#checkUpdateBtn').onclick = () => checkForUpdates(false);
+    if (!S.latestManifest) loadManifest().then(renderDownloadLinks); else renderDownloadLinks();
   } catch (e) { $('#mebox').innerHTML = `<div class="state-box">${esc(e.message)}</div>`; }
+}
+
+/* ============================ 我的发布 / 设置 ============================ */
+async function renderMine() {
+  $('#view').innerHTML = `
+    <div class="topbar"><button class="back" id="backBtn">‹</button><div class="page-title" style="margin:0">我的发布</div></div>
+    <div class="filters" style="margin-bottom:8px"><select id="mineStatus" style="width:auto">
+      <option value="all">全部状态</option><option value="on_sale">在售</option>
+      <option value="reserved">已预订</option><option value="sold">已售出</option></select>
+      <span class="hint" id="mineCount"></span></div>
+    <div id="mineList"><div class="state-box">加载中…</div></div>`;
+  $('#backBtn').onclick = () => setTab('me');
+  $('#mineStatus').value = S.mineStatus || 'all';
+  $('#mineStatus').onchange = e => { S.mineStatus = e.target.value; drawMine(); };
+  try { const d = await api('product.mine'); S.mine = d.items || []; drawMine(); }
+  catch (e) { $('#mineList').innerHTML = `<div class="state-box">${esc(e.message)}</div>`; }
+}
+function drawMine() {
+  const box = $('#mineList'); if (!box) return;
+  const txt = { on_sale: '在售', reserved: '已预订', sold: '已售出' };
+  const cls = { on_sale: 'green', reserved: 'orange', sold: 'gray' };
+  const items = (S.mine || []).filter(p => S.mineStatus === 'all' || p.status === S.mineStatus);
+  $('#mineCount').textContent = items.length + ' 件';
+  box.innerHTML = items.length ? items.map(p => `
+    <div class="mrow mine-row" data-id="${p.id}"><div class="mtxt">
+      <div class="mtitle">${esc(p.title)}</div>
+      <div class="mlast">¥ ${p.price} · ${esc(p.condition)} · ${p.views || 0} 浏览</div></div>
+      <span class="chip ${cls[p.status] || 'gray'}">${txt[p.status] || '已下架'}</span></div>`).join('')
+    : '<div class="state-box">还没有发布商品<br><span class="hint">点底部「＋ 发布」开始吧</span></div>';
+  $$('#mineList .mine-row').forEach(r => r.onclick = () => openDetail(parseInt(r.dataset.id, 10)));
+}
+async function renderSettings() {
+  $('#view').innerHTML = `<div class="topbar"><button class="back" id="backBtn">‹</button><div class="page-title" style="margin:0">设置</div></div>
+    <div id="setBox"><div class="state-box">加载中…</div></div>`;
+  $('#backBtn').onclick = () => setTab('me');
+  try {
+    const d = await api('settings.get'); const ai = d.ai || {}; const admin = !!ai.is_admin; const dis = admin ? '' : 'disabled';
+    $('#setBox').innerHTML = `
+      <div class="box"><h3>修改密码</h3>
+        <label class="field">原密码<input id="oldPwd" type="password" autocomplete="current-password"></label>
+        <label class="field">新密码（至少 6 位）<input id="newPwd" type="password" autocomplete="new-password"></label>
+        <label class="field">确认新密码<input id="newPwd2" type="password" autocomplete="new-password"></label>
+        <div class="error" id="pwdErr"></div>
+        <button class="btn small primary" id="pwdBtn">保存密码</button>
+      </div>
+      <div class="box"><h3>AI 接口设置 ${admin ? '' : '（仅管理员可改）'}</h3>
+        <div class="hint" style="margin-bottom:6px">当前：${ai.enabled ? '已开启' : '未开启'} · ${ai.has_key ? '已配置 Key ' + esc(ai.key_hint || '') : '未配置 Key（使用本地兜底）'}</div>
+        <label class="field">接口地址<input id="setBase" value="${esc(ai.base_url || '')}" ${dis}></label>
+        <label class="field">模型<input id="setModel" value="${esc(ai.model || '')}" ${dis}></label>
+        <label class="field">API Key（留空不修改）<input id="setKey" type="password" placeholder="${ai.has_key ? '已保存，留空不修改' : '填这里，保存后仅存于服务器'}" ${dis}></label>
+        <label class="field" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="setEnabled" style="width:auto" ${ai.enabled ? 'checked' : ''} ${dis}> 启用大模型（关闭后全部走本地兜底）</label>
+        <div class="error" id="aiErr"></div>
+        <button class="btn small primary" id="aiSave" ${dis}>保存 AI 设置</button>
+        <div class="hint" id="aiMsg" style="margin-top:4px"></div>
+      </div>
+      <div class="box"><h3>关于</h3><div class="hint">校园易物 v${WEB_VERSION} · 网页端 / APK / EXE 共用后端与功能；调用大模型失败会自动回退本地规则。</div>
+        <button class="btn small" id="aboutUpdate" style="margin-top:6px">检查更新</button></div>`;
+    $('#pwdBtn').onclick = async () => {
+      const oldp = $('#oldPwd').value, np = $('#newPwd').value, np2 = $('#newPwd2').value;
+      if (!oldp || !np) { $('#pwdErr').textContent = '请填写原密码和新密码'; return; }
+      if (np !== np2) { $('#pwdErr').textContent = '两次输入的新密码不一致'; return; }
+      try { await api('auth.change_password', { old_password: oldp, new_password: np });
+        $('#pwdErr').textContent = ''; $('#oldPwd').value = ''; $('#newPwd').value = ''; $('#newPwd2').value = ''; toast('密码已更新'); }
+      catch (e) { $('#pwdErr').textContent = e.message; }
+    };
+    $('#aiSave').onclick = async () => {
+      if (!admin) return;
+      const payload = { enabled: $('#setEnabled').checked, base_url: $('#setBase').value.trim(), model: $('#setModel').value.trim(), timeout: ai.timeout || 40 };
+      const key = $('#setKey').value.trim(); if (key) payload.api_key = key;
+      try { await api('settings.save', payload); toast('AI 设置已保存并热加载'); renderSettings(); }
+      catch (e) { $('#aiErr').textContent = e.message; }
+    };
+    $('#aboutUpdate').onclick = () => checkForUpdates(false);
+  } catch (e) { $('#setBox').innerHTML = `<div class="state-box">${esc(e.message)}</div>`; }
 }
 
 /* ============================ 启动 ============================ */

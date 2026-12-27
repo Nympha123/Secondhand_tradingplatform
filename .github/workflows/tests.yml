@@ -19,6 +19,11 @@ jobs:
         run: python tools/smoke_test.py
       - name: HTTP API tests (11)
         run: python tools/http_api_test.py
+      - name: Guest mode and update check UI tests (20)
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_QPA_FONTDIR: C:\Windows\Fonts
+        run: python tools/guest_update_test.py
       - name: UI flow tests (25)
         env:
           QT_QPA_PLATFORM: offscreen

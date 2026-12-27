@@ -26,6 +26,7 @@ BRAND_QSS = """
 
 class LoginWindow(QWidget):
     logged_in = pyqtSignal(object)
+    guest_entered = pyqtSignal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -186,6 +187,13 @@ class LoginWindow(QWidget):
         layout.addWidget(self.login_pass)
         layout.addSpacing(6)
         layout.addWidget(self.login_btn)
+        self.guest_btn = QPushButton("游客先逛逛（仅浏览）")
+        self.guest_btn.setProperty("role", "ghost")
+        self.guest_btn.setMinimumHeight(36)
+        self.guest_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.guest_btn.setToolTip("无需账号即可浏览商品、筛选、搜索和看详情；收藏/发布/留言需要登录")
+        self.guest_btn.clicked.connect(self.do_guest)
+        layout.addWidget(self.guest_btn)
         layout.addSpacing(8)
         hint = QLabel("演示账号：alice / bob / carol，密码均为 123456")
         hint.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
@@ -235,7 +243,7 @@ class LoginWindow(QWidget):
         repolish(self.tab_register)
 
     def _set_busy(self, busy: bool, text: str = ""):
-        for btn in (self.login_btn, self.reg_btn):
+        for btn in (self.login_btn, self.reg_btn, self.guest_btn):
             btn.setEnabled(not busy)
         if text:
             self.login_btn.setText(text)
@@ -286,6 +294,31 @@ class LoginWindow(QWidget):
             return client
 
         self.tasks.run(work, self._on_login_ok, self._on_failed)
+
+    def do_guest(self):
+        """游客模式：只连接服务器、不登录，用来浏览商品/筛选/搜索/看详情。"""
+        try:
+            self._server()
+        except ValueError as exc:
+            self.error.setText(str(exc))
+            return
+        self.error.clear()
+        self._set_busy(True, "连接中…")
+
+        def work():
+            client = self._ensure_client()
+            client.token = ""
+            client.user = None
+            cfg = load_config()
+            cfg["server"].update({"host": client.host, "port": client.port})
+            save_config(cfg)
+            return client
+
+        self.tasks.run(work, self._on_guest_ok, self._on_failed)
+
+    def _on_guest_ok(self, client):
+        self._set_busy(False)
+        self.guest_entered.emit(client)
 
     def do_register(self):
         username = self.reg_user.text().strip()

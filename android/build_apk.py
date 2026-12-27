@@ -39,7 +39,9 @@ def main():
     assets_www = AND / "assets" / "www"
     if assets_www.exists():
         shutil.rmtree(assets_www)
-    shutil.copytree(ROOT / "mobile", assets_www)
+    # 安装包/下载目录不进 APK 内置资源，避免 APK 自我嵌套、体积膨胀
+    shutil.copytree(ROOT / "mobile", assets_www,
+                    ignore=shutil.ignore_patterns("releases", "*.apk", "*.exe", "*.zip"))
     drawable = AND / "res" / "drawable"
     drawable.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(ROOT / "mobile" / "icons" / "icon-192.png", drawable / "ic_launcher.png")

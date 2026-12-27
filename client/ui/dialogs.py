@@ -354,6 +354,7 @@ class DetailDialog(_BaseDialog):
         self.product_id = product_id
         self.product = None
         self.is_owner = False
+        self.is_guest = not bool(getattr(client, "token", None))
         self.setWindowTitle("商品详情")
         self.setFixedSize(780, 680)
         self._build()
@@ -568,15 +569,28 @@ class DetailDialog(_BaseDialog):
         else:
             self.chips.addWidget(self._chip("已下架", color="#98A2B3"))
 
-        self.fav_btn.setText("♥ 已收藏" if product.get("favorited") else "♡ 收藏")
-        self.fav_btn.setProperty("on", bool(product.get("favorited")))
-        self.is_owner = bool(product.get("is_owner"))
+        self.is_owner = bool(product.get("is_owner")) and not self.is_guest
+        if self.is_guest:
+            self.fav_btn.setText("登录后可收藏")
+            self.fav_btn.setEnabled(False)
+            self.fav_btn.setToolTip("游客模式仅支持浏览，登录后可收藏、留言")
+        else:
+            self.fav_btn.setText("♥ 已收藏" if product.get("favorited") else "♡ 收藏")
+            self.fav_btn.setProperty("on", bool(product.get("favorited")))
+            self.fav_btn.setEnabled(True)
         self.delete_btn.setVisible(self.is_owner)
         next_map = {"on_sale": ("reserved", "标记已预订"), "reserved": ("sold", "标记已售出"),
                     "sold": ("on_sale", "重新上架")}
         self._next_status, next_label = next_map.get(status_now, next_map["on_sale"])
         self.status_btn.setText(next_label)
         self.status_btn.setVisible(self.is_owner)
+        if self.is_guest:
+            self.msg_input.setEnabled(False)
+            self.send_btn.setEnabled(False)
+            self.msg_input.setPlaceholderText("登录后可查看留言并咨询卖家")
+            self.msg_count.setText("登录后可见")
+            self.sentiment_hint.setText("游客模式：仅支持浏览商品详情")
+            return
         if self.is_owner:
             self.msg_input.setPlaceholderText("回复买家的留言…")
         self.load_messages()
@@ -598,6 +612,8 @@ class DetailDialog(_BaseDialog):
 
     # ------------------------------------------------------------------ 留言
     def load_messages(self):
+        if getattr(self, "is_guest", False):
+            return
         self.tasks.run(lambda: self.client.call("message.list", product_id=self.product_id),
                        self._on_messages, lambda c, m: None)
 
@@ -633,6 +649,8 @@ class DetailDialog(_BaseDialog):
         self._scroll_bottom(self.msg_scroll)
 
     def send_message(self):
+        if getattr(self, "is_guest", False):
+            return
         content = self.msg_input.text().strip()
         if not content:
             return
@@ -666,7 +684,7 @@ class DetailDialog(_BaseDialog):
 
     # ------------------------------------------------------------------ 操作
     def toggle_favorite(self):
-        if not self.product:
+        if getattr(self, "is_guest", False) or not self.product:
             return
         self.fav_btn.setEnabled(False)
 

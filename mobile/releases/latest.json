@@ -1,0 +1,41 @@
+{
+  "version": "1.3.0",
+  "version_code": 3,
+  "released_at": "2026-12-27",
+  "notes": [
+    "新增游客模式：网页端与桌面端可先浏览商品、筛选、搜索、看详情；收藏、发布、留言前再登录",
+    "网页端 / Android APK / Windows EXE 功能对齐：AI 客服、我的发布、排序、设置、修改密码",
+    "网页端新增下载中心：可直接下载 Android APK 与 Windows 安装包",
+    "客户端启动自动检查更新，发现新版本会提示并可一键跳转下载；APK 通过原生版本桥检测更新",
+    "网页端自适应手机与电脑两种屏幕宽度；保留本地版与旧版 APK 作为回退"
+  ],
+  "web_url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/",
+  "web": {
+    "version": "1.3.0",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/"
+  },
+  "windows": {
+    "version": "1.3.0",
+    "version_code": 3,
+    "file": "CampusTrade-1.3.0-Windows.exe",
+    "size": 35474347,
+    "sha256": "16d915ce91dd7b006ca8500ffc8e409f02d75bd8b798546eb2ada393a0056fae",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.3.0-Windows.exe"
+  },
+  "android": {
+    "version": "1.3.0",
+    "version_code": 3,
+    "file": "CampusTradeMobile-1.3.0.apk",
+    "size": 54141,
+    "sha256": "fdd42308bea8ac886fac9bf7f434f0b180e2449ec6c2a701385cf5844f27c70e",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.3.0.apk"
+  },
+  "local": {
+    "available": true,
+    "hint": "本地版保留：项目目录 dist/CampusTradeServer（服务端）+ dist/CampusTrade（桌面端）；也可运行 python -m server.main 后访问 http://127.0.0.1:8765/ 使用本地网页版。"
+  },
+  "rollback": {
+    "old_android": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/CampusTradeMobile.apk",
+    "note": "旧版 v1.2 APK 仍可下载；本地目录中的旧构建与数据库备份（docs/backup/）不受云端更新影响。"
+  }
+}

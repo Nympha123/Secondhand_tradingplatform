@@ -44,6 +44,7 @@ def main():
         login.activateWindow()
 
     login.logged_in.connect(on_login)
+    login.guest_entered.connect(on_login)
     login.show()
     sys.exit(app.exec())
 
