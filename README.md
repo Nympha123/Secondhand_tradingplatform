@@ -8,7 +8,7 @@
 
 > 组内写中期/结课报告的同学，先看 [docs/中期报告备注.md](docs/中期报告备注.md)：里面有章节与素材的对照表、模块层次、数据字典、流程图文字稿和踩坑记录，可以直接引用。
 
-> **V1.2（移动端 + 云托管）**：新增响应式移动 H5（`mobile/`）与 Android APK（`dist/CampusTradeMobile.apk`，源码在 `android/`）；新增 HTTP API（`server/http_api.py`，与桌面客户端共用同一套 Service / SQLite）；已部署到 CloudBase 云托管：**https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com**（手机浏览器直接打开即可）；发布页新增「价格走势」（新品市场价 + 本商品估价近 6 个月示意曲线）。详见 [docs/V1.2-更新说明.md](docs/V1.2-更新说明.md)。
+> **V1.2（移动端 + 云托管）**：新增响应式移动 H5（`mobile/`）与 Android APK（`dist/CampusTradeMobile.apk`，源码在 `android/`）；新增 HTTP API（`server/http_api.py`，与桌面客户端共用同一套 Service / SQLite）；已部署到 CloudBase 云托管：**https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com**（手机浏览器直接打开即可，APK 下载：<https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/CampusTradeMobile.apk>）；发布页新增「价格走势」（新品市场价 + 本商品估价近 6 个月示意曲线）。详见 [docs/V1.2-更新说明.md](docs/V1.2-更新说明.md)。
 
 ---
 

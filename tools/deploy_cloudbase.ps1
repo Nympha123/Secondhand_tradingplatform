@@ -1,5 +1,6 @@
-# 同步源码到 cloudrun/ 并部署到 CloudBase 云托管。
-# 首次使用：npm install --prefix .cbtools @cloudbase/cli；然后 .\.cbtools\node_modules\.bin\tcb.cmd login
+# Sync sources into cloudrun\ and deploy to CloudBase CloudRun (Windows PowerShell 5 compatible, ASCII only).
+# Setup: npm install --prefix .cbtools @cloudbase/cli ; .\.cbtools\node_modules\.bin\tcb.cmd login
+# Run:   powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\deploy_cloudbase.ps1
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
@@ -14,7 +15,7 @@ Get-ChildItem cloudrun -Recurse -Directory -Filter __pycache__ -ErrorAction Sile
 
 $tcb = Join-Path $root ".cbtools\node_modules\.bin\tcb.cmd"
 if (-not (Test-Path $tcb)) {
-    throw "缺少 .cbtools（请先 npm install --prefix .cbtools @cloudbase/cli 并 tcb login）"
+    throw "Missing .cbtools: run npm install --prefix .cbtools @cloudbase/cli and tcb login first"
 }
 & $tcb cloudrun deploy -e campus-trade-hl-d1fcxfnb7a271212 --service-name campus-trade `
     --source .\cloudrun --port 8765 --force --wait
