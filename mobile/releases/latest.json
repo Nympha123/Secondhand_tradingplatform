@@ -1,33 +1,33 @@
 {
-  "version": "1.4.2",
-  "version_code": 6,
+  "version": "1.4.3",
+  "version_code": 7,
   "released_at": "2026-12-27",
   "notes": [
-    "按反馈修正：登录 / 注册页的环线主画面插画保留（桌面端 + 网页/APK 登录页）",
-    "其他页面（空状态等）继续使用纯色背景，不显示 station 插画",
+    "按反馈：去掉登录 / 注册页插画下方的说明文字（桌面端与网页 / APK 登录页同步）",
+    "登录插画、标题与品牌标记保留；其他页面继续纯色背景",
     "其余环线设计、游客模式、价格走势、下载中心、自动更新与本地回退全部保留",
-    "本次安装包版本号 1.4.2（APK versionCode 6）"
+    "本次安装包版本号 1.4.3（APK versionCode 7）"
   ],
   "web_url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/",
   "web": {
-    "version": "1.4.2",
+    "version": "1.4.3",
     "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/"
   },
   "windows": {
-    "version": "1.4.2",
-    "version_code": 6,
-    "file": "CampusTrade-1.4.2-Windows.exe",
-    "size": 36036747,
-    "sha256": "d80542fc961e8d05f05056fd2ba5640d3e1bebdb0b0ac9c667953f04247395ed",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.2-Windows.exe"
+    "version": "1.4.3",
+    "version_code": 7,
+    "file": "CampusTrade-1.4.3-Windows.exe",
+    "size": 36036502,
+    "sha256": "6890d4ecdf8b07c9b9fd87b5b408cf2662fb253f73e8a0ed84c0b8f55200dce2",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.3-Windows.exe"
   },
   "android": {
-    "version": "1.4.2",
-    "version_code": 6,
-    "file": "CampusTradeMobile-1.4.2.apk",
+    "version": "1.4.3",
+    "version_code": 7,
+    "file": "CampusTradeMobile-1.4.3.apk",
     "size": 488385,
-    "sha256": "28dd91cbd0516dd72e2da6246fd8b62b575bbd27cf34d8970842ae1dc6c1f037",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.2.apk"
+    "sha256": "b9a81f0454ed6bfeedf5dbcaff5df74e7fb64310dc064f1e419090a31baaac2d",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.3.apk"
   },
   "local": {
     "available": true,

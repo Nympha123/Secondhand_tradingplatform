@@ -177,9 +177,6 @@ class CampusPanel(QWidget):
             label(p,37,134,"校园易物",55,TEXT,3,True)
             label(p,41,169,"校园二手交易平台",16,TEXT,3)
             p.fillRect(40,527,34,4,QColor(SIGNAL))
-            label(p,40,558,"AI 生成描述 · 智能客服 · 语义搜索",15,"white",1,True)
-            label(p,40,582,"商品发布与检索 · 收藏与站内留言",14,"#EEF1F2")
-            label(p,40,615,"图形界面  /  C/S 架构  /  Socket 长连接  /  SQLite 持久化",13,"#D0D6D6")
 
 
 def ease(x):

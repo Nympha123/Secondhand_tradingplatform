@@ -1,6 +1,6 @@
 'use strict';
 /* 校园易物 移动版/网页版：单页 H5，复用同一套后端 action（经 HTTP /api/<action>） */
-const WEB_VERSION = '1.4.2';
+const WEB_VERSION = '1.4.3';
 const CATEGORY_COLORS = {
   '教材书籍': ['#ECEFEB', '#181B1D'], '数码电子': ['#ECEFEB', '#181B1D'], '生活用品': ['#ECEFEB', '#181B1D'],
   '运动器材': ['#ECEFEB', '#181B1D'], '服饰鞋包': ['#ECEFEB', '#181B1D'], '乐器文娱': ['#ECEFEB', '#181B1D'],
@@ -59,7 +59,6 @@ function renderLogin() {
   <div class="login-page">
     <div class="brand-hero">
       <div class="logo">易</div><h1>校园易物</h1><p>Campus Trade · 校园二手交易平台</p>
-      <ul><li>— 图形界面 + C/S 架构，Socket 长连接</li><li>— SQLite 持久化，商品发布与检索</li><li>— AI 生成描述 · 智能客服 · 语义搜索</li><li>— 收藏、留言与消息中心，交易更省心</li></ul>
     </div>
     <div class="card">
       <div class="tabs"><button id="tabLogin" class="${reg ? '' : 'active'}">登录</button><button id="tabReg" class="${reg ? 'active' : ''}">注册</button></div>

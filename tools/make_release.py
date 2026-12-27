@@ -20,10 +20,10 @@ from version import APP_VERSION, APP_VERSION_CODE  # noqa: E402
 BASE = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com"
 RELEASES = ROOT / "mobile" / "releases"
 NOTES = [
-    "按反馈修正：登录 / 注册页的环线主画面插画保留（桌面端 + 网页/APK 登录页）",
-    "其他页面（空状态等）继续使用纯色背景，不显示 station 插画",
+    "按反馈：去掉登录 / 注册页插画下方的说明文字（桌面端与网页 / APK 登录页同步）",
+    "登录插画、标题与品牌标记保留；其他页面继续纯色背景",
     "其余环线设计、游客模式、价格走势、下载中心、自动更新与本地回退全部保留",
-    "本次安装包版本号 1.4.2（APK versionCode 6）",
+    "本次安装包版本号 1.4.3（APK versionCode 7）",
 ]
 
 
