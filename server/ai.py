@@ -288,6 +288,68 @@ class AIClient:
         reason = str(obj.get("reason", "")).strip()[:120] or "模型给出的参考区间"
         return low, high, reason
 
+    # ------------------------------------------------------------- 价格走势
+    NEW_PRICE_FACTOR = {"教材书籍": 1.5, "数码电子": 1.8, "生活用品": 1.7, "运动器材": 1.7,
+                        "服饰鞋包": 1.9, "乐器文娱": 1.8, "其他": 1.6}
+
+    def price_trend(self, title, category, condition, description="", market=None):
+        """返回 (data, source)。data={new_price, points:[{month,new,used}], note}，6 个月示意曲线。"""
+        if self.available:
+            prompt = (f"商品：{title}，分类：{category}，成色：{condition}，描述：{(description or '无')[:120]}。\n"
+                      "请估算它作为『全新品』的市场价，以及最近 6 个月它作为二手商品的估价变化，"
+                      '只输出 JSON：{"new_price": 数字, "points":[{"month":"7月","new":数字,"used":数字}, …共6个月], '
+                      '"note":"不超过50字的中文说明"}')
+            raw = self._chat(
+                [{"role": "system", "content": "你是二手行情分析助手，只输出 JSON。"},
+                 {"role": "user", "content": prompt}],
+                temperature=0.2, max_tokens=350)
+            parsed = self._parse_trend(raw)
+            if parsed:
+                return parsed, "ai"
+        # 本地兜底：用估价中位价 + 分类系数得出新品价；按月份做单调下行的示意曲线
+        low, high, _reason, _src = self.estimate_price(title, category, condition, description, market)
+        mid = (low + high) / 2
+        factor = self.NEW_PRICE_FACTOR.get(category, 1.6)
+        new_price = max(int(round(mid * factor)), 1)
+        from datetime import datetime
+        now = datetime.now()
+        points = []
+        for i in range(5, -1, -1):
+            y, m = now.year, now.month - i
+            while m <= 0:
+                m += 12
+                y -= 1
+            new_v = int(round(new_price * (1 + 0.012 * i)))
+            used_v = int(round(mid * (1 + 0.035 * i)))
+            points.append({"month": f"{m}月", "new": new_v, "used": used_v})
+        return {
+            "new_price": new_price,
+            "points": points,
+            "note": "本地参考：按同分类在售价格与成色折旧推算的示意曲线，非真实行情数据。",
+        }, "local"
+
+    @staticmethod
+    def _parse_trend(raw):
+        if not raw:
+            return None
+        m = re.search(r"\{.*\}", raw, re.S)
+        if not m:
+            return None
+        try:
+            obj = json.loads(m.group(0))
+            new_price = int(round(float(obj["new_price"])))
+            points = []
+            for pt in obj.get("points", [])[:6]:
+                points.append({"month": str(pt.get("month", ""))[:6],
+                               "new": int(round(float(pt["new"]))),
+                               "used": int(round(float(pt["used"])))})
+        except (json.JSONDecodeError, KeyError, TypeError, ValueError, AttributeError):
+            return None
+        if not points or new_price <= 0:
+            return None
+        return {"new_price": new_price, "points": points,
+                "note": str(obj.get("note", "")).strip()[:120] or "模型给出的参考走势"}
+
     # ------------------------------------------------- 自然语言搜索意图解析
     def parse_query(self, query):
         """把自然语言搜索词解析成结构化过滤条件。"""

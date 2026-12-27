@@ -1,0 +1,492 @@
+﻿'use strict';
+/* 校园易物 移动版：单页 H5，复用同一套后端 action（经 HTTP /api/<action>） */
+const CATEGORY_COLORS = {
+  '教材书籍': ['#EEF2FF', '#4F46E5'], '数码电子': ['#E8F4FF', '#1570EF'], '生活用品': ['#EAFBF1', '#12B76A'],
+  '运动器材': ['#FFF4E5', '#F79009'], '服饰鞋包': ['#FDECF3', '#DB2777'], '乐器文娱': ['#F3EDFF', '#7C3AED'],
+  '其他': ['#F2F3F7', '#5B6178']
+};
+const CATEGORY_MARKS = { '教材书籍': '书', '数码电子': '数', '生活用品': '生', '运动器材': '运', '服饰鞋包': '衣', '乐器文娱': '乐', '其他': '物' };
+const CATS = ['全部', '教材书籍', '数码电子', '生活用品', '运动器材', '服饰鞋包', '乐器文娱', '其他'];
+const CONDS = ['全新', '九成新', '八成新', '七成新', '有使用痕迹'];
+
+const S = {
+  token: localStorage.getItem('ct_token') || '',
+  user: JSON.parse(localStorage.getItem('ct_user') || 'null'),
+  apiBase: localStorage.getItem('ct_api') || (new URLSearchParams(location.search).get('api') || ''),
+  authTab: 'login',
+  tab: 'home',
+  keyword: '', semantic: false, category: '全部', condition: '', min_price: '', max_price: '',
+  products: [], homeSub: '', detail: null, detailId: 0, detailMsgs: [], unread: 0,
+  pubImage: '', pubThumb: '', pubPreview: '', pubEstimate: null, pubTrend: null,
+  inbox: [], stats: null, sentiment: null,
+};
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function toast(msg, ms = 1800) {
+  const t = $('#toast'); t.textContent = msg; t.className = 'toast-box'; t.hidden = false;
+  clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; }, ms);
+}
+function apiBase() {
+  if (S.apiBase) return S.apiBase.replace(/\/+$/, '');
+  if (location.protocol === 'http:' || location.protocol === 'https:') return location.origin;
+  return 'http://10.0.2.2:8765';
+}
+async function api(action, data = {}, auth = true) {
+  const res = await fetch(apiBase() + '/api/' + action, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: auth ? S.token : null, data })
+  });
+  let j = null;
+  try { j = await res.json(); } catch (e) { throw new Error('服务器返回格式错误'); }
+  if (!j || !j.ok) { const err = new Error((j && j.error && j.error.message) || '请求失败'); err.code = j && j.error && j.error.code; throw err; }
+  return j.data;
+}
+function saveAuth() {
+  localStorage.setItem('ct_token', S.token || '');
+  localStorage.setItem('ct_user', JSON.stringify(S.user || null));
+}
+
+/* ============================ 登录 ============================ */
+function renderLogin() {
+  $('#tabbar').hidden = true;
+  const reg = S.authTab === 'register';
+  $('#view').innerHTML = `
+  <div class="login-page">
+    <div class="brand-hero">
+      <div class="logo">易</div><h1>校园易物</h1><p>Campus Trade · 校园二手交易平台</p>
+      <ul><li>— 图形界面 + C/S 架构，Socket 长连接</li><li>— SQLite 持久化，商品发布与检索</li><li>— AI 生成描述 · 智能客服 · 语义搜索</li><li>— 收藏、留言与消息中心，交易更省心</li></ul>
+    </div>
+    <div class="card">
+      <div class="tabs"><button id="tabLogin" class="${reg ? '' : 'active'}">登录</button><button id="tabReg" class="${reg ? 'active' : ''}">注册</button></div>
+      <label class="field">服务器地址<input id="srv" placeholder="http://192.168.x.x:8765" value="${esc(apiBase())}"></label>
+      <label class="field">用户名<input id="luser" placeholder="alice" autocomplete="username"></label>
+      ${reg ? '<label class="field">昵称<input id="lnick" placeholder="同学怎么称呼你"></label>' : ''}
+      <label class="field">密码<input id="lpass" type="password" placeholder="123456" autocomplete="current-password"></label>
+      <div class="error" id="lerr"></div>
+      <button class="btn primary block" id="doLogin">${reg ? '注册并登录' : '登 录'}</button>
+      <p class="hint" style="margin-top:10px">演示账号：alice / bob / carol，密码均为 123456。手机请填电脑的局域网 IP（如 http://192.168.1.5:8765）。</p>
+    </div>
+  </div>`;
+  $('#tabLogin').onclick = () => { S.authTab = 'login'; renderLogin(); };
+  $('#tabReg').onclick = () => { S.authTab = 'register'; renderLogin(); };
+  $('#doLogin').onclick = doLogin;
+  $('#lpass').onkeydown = e => { if (e.key === 'Enter') doLogin(); };
+}
+async function doLogin() {
+  const srv = $('#srv').value.trim(); const u = $('#luser').value.trim(); const p = $('#lpass').value;
+  const errEl = $('#lerr'); errEl.textContent = '';
+  if (!u || !p) { errEl.textContent = '请输入用户名和密码'; return; }
+  if (srv) { S.apiBase = srv.replace(/\/+$/, ''); localStorage.setItem('ct_api', S.apiBase); }
+  const btn = $('#doLogin'); btn.disabled = true; btn.textContent = '请稍候…';
+  try {
+    if (S.authTab === 'register') {
+      const nick = ($('#lnick') && $('#lnick').value.trim()) || u;
+      await api('auth.register', { username: u, password: p, nickname: nick }, false);
+    }
+    const d = await api('auth.login', { username: u, password: p }, false);
+    S.token = d.token; S.user = d.user; saveAuth();
+    enterApp();
+  } catch (e) { errEl.textContent = e.message || '登录失败'; btn.disabled = false; btn.textContent = S.authTab === 'register' ? '注册并登录' : '登 录'; }
+}
+
+/* ============================ 框架 / 导航 ============================ */
+function enterApp() {
+  $('#tabbar').hidden = false;
+  bindTabbar();
+  S.tab = 'home';
+  refreshUnread();
+  setTab('home');
+  if (enterApp._timer) clearInterval(enterApp._timer);
+  enterApp._timer = setInterval(refreshUnread, 15000);
+}
+let tabsBound = false;
+function bindTabbar() {
+  if (tabsBound) return; tabsBound = true;
+  $$('#tabbar button').forEach(b => b.addEventListener('click', () => {
+    if (!S.token) return;
+    setTab(b.dataset.tab);
+  }));
+}
+function setTab(tab) {
+  S.tab = tab;
+  $$('#tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  window.scrollTo(0, 0);
+  if (tab === 'home') renderHome();
+  else if (tab === 'favorites') renderFavorites();
+  else if (tab === 'publish') renderPublish();
+  else if (tab === 'messages') renderMessages();
+  else if (tab === 'me') renderMe();
+  else if (tab === 'detail') renderDetail();
+}
+function updateBadge() {
+  const b = $('#badge'); if (!b) return;
+  b.hidden = !S.unread; b.textContent = S.unread > 99 ? '99+' : S.unread;
+}
+async function refreshUnread() {
+  if (!S.token) return;
+  try { const d = await api('message.unread'); S.unread = d.count || 0; updateBadge(); } catch (e) { /* 忽略轮询失败 */ }
+}
+
+/* ============================ 首页 ============================ */
+function cardHtml(p) {
+  const col = CATEGORY_COLORS[p.category] || CATEGORY_COLORS['其他'];
+  const cover = p.thumb ? `<img src="data:image/jpeg;base64,${p.thumb}" alt="">`
+    : `<div class="mark" style="color:${col[1]}">${CATEGORY_MARKS[p.category] || '物'}</div>`;
+  const badge = p.status === 'reserved' ? '<span class="badge">已预订</span>'
+    : (p.status === 'sold' ? '<span class="badge sold">已售出</span>' : '');
+  return `<div class="pcard" data-id="${p.id}">
+    <div class="pcover" style="background:${col[0]}">${cover}${badge}
+      <button class="heart ${p.favorited ? 'on' : ''}" data-fav="${p.id}">♥</button></div>
+    <div class="pbody"><div class="ptitle">${esc(p.title)}</div>
+      <div class="pprice">¥ ${p.price}</div>
+      <div class="pmeta"><span>${esc(p.seller_nickname || '')}</span><span>${p.views || 0} 浏览</span></div></div>
+  </div>`;
+}
+function gridHtml(items) {
+  if (!items || !items.length) return '<div class="state-box">这里还什么都没有<br><span class="hint">换个分类或关键词试试</span></div>';
+  return items.map(cardHtml).join('');
+}
+function bindCards(root) {
+  root.addEventListener('click', ev => {
+    const fav = ev.target.closest('[data-fav]');
+    if (fav) { ev.stopPropagation(); toggleFavorite(parseInt(fav.dataset.fav, 10)); return; }
+    const card = ev.target.closest('.pcard');
+    if (card) openDetail(parseInt(card.dataset.id, 10));
+  });
+}
+function renderHome() {
+  $('#view').innerHTML = `
+  <div class="searchbar"><input id="q" placeholder="搜索教材、数码、生活用品…" value="${esc(S.keyword)}"><button class="btn primary" id="btnSearch">搜索</button></div>
+  <div class="ai-row"><button class="pill" id="btnAI">✦ AI 语义搜索</button>
+     <button class="btn small ghost" id="btnReset">重置</button><span class="hint" id="homeSub"></span></div>
+  <div class="cats" id="chips">${CATS.map(c => `<button class="cat ${c === S.category ? 'active' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+  <div class="filters">
+    <select id="cond"><option value="">全部成色</option>${CONDS.map(c => `<option value="${esc(c)}" ${c === S.condition ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+    <input id="pmin" inputmode="numeric" placeholder="最低价" value="${esc(S.min_price)}">
+    <span class="hint">—</span>
+    <input id="pmax" inputmode="numeric" placeholder="最高价" value="${esc(S.max_price)}">
+    <button class="btn primary" id="applyFilter">筛选</button>
+  </div>
+  <div class="sub" id="homeSub2"></div>
+  <div class="grid" id="grid"></div>`;
+  bindCards($('#grid'));
+  $('#btnSearch').onclick = () => { S.keyword = $('#q').value.trim(); S.semantic = false; loadHome(); };
+  $('#q').onkeydown = e => { if (e.key === 'Enter') { S.keyword = $('#q').value.trim(); S.semantic = false; loadHome(); } };
+  $('#btnAI').onclick = () => { S.keyword = $('#q').value.trim(); if (!S.keyword) { toast('先用一句话描述你想找的东西'); return; } S.semantic = true; loadHome(); };
+  $('#btnReset').onclick = () => { S.keyword = ''; S.semantic = false; S.category = '全部'; S.condition = ''; S.min_price = ''; S.max_price = ''; renderHome(); };
+  $$('#chips .cat').forEach(b => b.onclick = () => { S.category = b.dataset.cat; S.semantic = false; loadHome(true); });
+  $('#applyFilter').onclick = () => {
+    S.condition = $('#cond').value; S.min_price = $('#pmin').value.trim(); S.max_price = $('#pmax').value.trim(); S.semantic = false; loadHome(true);
+  };
+  loadHome();
+}
+async function loadHome(refreshChips) {
+  const grid = $('#grid'); if (!grid) return;
+  grid.innerHTML = '<div class="state-box">加载中…</div>';
+  try {
+    let items = []; let sub = '';
+    if (S.semantic) {
+      const d = await api('search.semantic', { query: S.keyword }, true).catch(async e => { if (e.code === 'AUTH_REQUIRED') return api('search.semantic', { query: S.keyword }, false); throw e; });
+      items = d.items || [];
+      const it = d.intent || {}; const bits = ['「' + (it.keywords || S.keyword) + '」'];
+      if (it.category) bits.push(it.category); if (it.condition) bits.push(it.condition);
+      if (it.min_price != null) bits.push('≥¥' + it.min_price); if (it.max_price != null) bits.push('≤¥' + it.max_price);
+      sub = `${items.length} 条 · ${d.source === 'ai' ? 'AI 重排' : '关键词匹配'} · 理解为：${bits.join(' ')}`;
+    } else {
+      const params = { category: S.category, keyword: S.keyword, condition: S.condition, min_price: S.min_price || null, max_price: S.max_price || null, sort: 'new' };
+      const d = await api('product.list', params, !!S.token);
+      items = d.items || [];
+      sub = (S.keyword || S.category !== '全部' || S.condition || S.min_price || S.max_price) ? `${d.total} 件商品` : `在售 ${d.total} 件`;
+    }
+    const s2 = $('#homeSub2'); if (s2) s2.textContent = sub;
+    const g = $('#grid'); if (g) g.innerHTML = gridHtml(items);
+    S.products = items;
+    if (refreshChips) { $$('#chips .cat').forEach(b => b.classList.toggle('active', b.dataset.cat === S.category)); }
+  } catch (e) {
+    const g = $('#grid'); if (g) g.innerHTML = `<div class="state-box">加载失败：${esc(e.message)}</div>`;
+  }
+}
+async function toggleFavorite(id) {
+  try {
+    const d = await api('favorite.toggle', { product_id: id });
+    toast(d.favorited ? '已收藏' : '已取消收藏');
+    const p = S.products.find(x => x.id === id); if (p) p.favorited = d.favorited;
+    if (S.tab === 'home') { const g = $('#grid'); if (g) g.innerHTML = gridHtml(S.products); }
+    else if (S.tab === 'favorites') renderFavorites(); else if (S.tab === 'detail') { S.detail.favorited = d.favorited; renderDetail(); }
+    refreshUnread();
+  } catch (e) { toast(e.message); }
+}
+
+/* ============================ 详情 ============================ */
+async function openDetail(id) {
+  try {
+    const d = await api('product.get', { product_id: id });
+    S.detail = d.product; S.detailId = id;
+    const m = await api('message.list', { product_id: id });
+    S.detailMsgs = m.items || [];
+    S.tab = 'detail'; renderDetail(); refreshUnread();
+  } catch (e) { toast(e.message); }
+}
+function renderDetail() {
+  const p = S.detail; if (!p) return;
+  const col = CATEGORY_COLORS[p.category] || CATEGORY_COLORS['其他'];
+  const cover = p.image ? `<img src="data:image/jpeg;base64,${p.image}" alt="">`
+    : `<span class="mark" style="color:${col[1]}">${CATEGORY_MARKS[p.category] || '物'}</span>`;
+  const statusChip = p.status === 'reserved' ? '<span class="chip orange">已预订</span>'
+    : p.status === 'sold' ? '<span class="chip gray">已售出</span>' : '<span class="chip green">在售</span>';
+  const nextMap = { on_sale: ['reserved', '标记已预订'], reserved: ['sold', '标记已售出'], sold: ['on_sale', '重新上架'] };
+  const nxt = nextMap[p.status] || nextMap.on_sale;
+  const msgs = S.detailMsgs.length ? S.detailMsgs.map(m => `
+    <div class="msg ${m.mine ? 'mine' : 'other'}">${m.mine ? '' : `<div class="who">${esc(m.from_nickname)}</div>`}
+      <div>${esc(m.content)}</div>
+      <div class="meta">${(() => { const t = (m.created_at || '').slice(5, 16); return esc(t + (m.sentiment ? ' · 情感：' + m.sentiment : '')); })()}</div></div>`).join('')
+    : '<div class="hint">' + (p.is_owner ? '还没有买家留言，有人咨询后可以在这里回复' : '还没有留言，来问问成色、配件或价格吧') + '</div>';
+  $('#view').innerHTML = `
+  <div class="topbar"><button class="back" id="backBtn">‹</button><div class="page-title" style="margin:0">商品详情</div></div>
+  <div class="detail-cover" style="background:${col[0]}">${cover}</div>
+  <div class="detail-head"><h2 class="detail-title">${esc(p.title)}</h2>
+    <button class="btn small ghost" id="favBtn">${p.favorited ? '♥ 已收藏' : '♡ 收藏'}</button></div>
+  <div style="margin-top:6px"><span class="price">¥ ${p.price}</span></div>
+  <div class="chips"><span class="chip">${esc(p.category)}</span><span class="chip">${esc(p.condition)}</span>${statusChip}
+     <span class="hint" style="margin-left:auto">${p.views} 次浏览</span></div>
+  <div class="box"><h3>卖家 · ${esc(p.seller ? p.seller.nickname : '')}</h3><div class="hint">建议在图书馆、食堂等人多处当面交易，验货后再付款。</div></div>
+  <div class="box"><h3>商品描述</h3><div class="desc">${esc(p.description || '卖家没有填写描述。')}</div></div>
+  ${p.is_owner ? `<div class="status-row"><button class="btn small" id="statusBtn">${nxt[1]}</button><button class="btn small danger" id="delBtn">下架商品</button></div>` : ''}
+  <div class="box"><h3>留言咨询 <span class="hint">${S.detailMsgs.length} 条</span></h3><div class="msglist" id="msglist">${msgs}</div>
+    <div class="input-row"><input id="msgInput" placeholder="${p.is_owner ? '回复买家的留言…' : '问问成色、配件、能不能便宜…'}" ${p.is_owner && !S.detailMsgs.length ? 'disabled' : ''}>
+      <button class="btn primary" id="sendBtn" ${p.is_owner && !S.detailMsgs.length ? 'disabled' : ''}>发送</button></div></div>`;
+  $('#backBtn').onclick = () => setTab('home');
+  $('#favBtn').onclick = () => toggleFavorite(p.id);
+  const ml = $('#msglist'); if (ml) ml.scrollTop = ml.scrollHeight;
+  if ($('#sendBtn')) $('#sendBtn').onclick = sendMessage;
+  if ($('#msgInput')) $('#msgInput').onkeydown = e => { if (e.key === 'Enter') sendMessage(); };
+  if (p.is_owner) {
+    $('#statusBtn').onclick = async () => {
+      try { const d = await api('product.set_status', { product_id: p.id, status: nxt[0] }); toast('状态已改为：' + d.status_text); openDetail(p.id); } catch (e) { toast(e.message); }
+    };
+    $('#delBtn').onclick = async () => {
+      if (!confirm('确定下架「' + p.title + '」吗？')) return;
+      try { await api('product.delete', { product_id: p.id }); toast('已下架'); setTab('home'); } catch (e) { toast(e.message); }
+    };
+  }
+}
+async function sendMessage() {
+  const inp = $('#msgInput'); if (!inp) return; const content = inp.value.trim(); if (!content) return;
+  inp.disabled = true; $('#sendBtn').disabled = true;
+  try {
+    const d = await api('message.send', { product_id: S.detailId, content });
+    inp.value = ''; toast('已发送' + (d.sentiment ? ' · 情感：' + d.sentiment.label : ''));
+    await openDetail(S.detailId);
+  } catch (e) { toast(e.message); inp.disabled = false; $('#sendBtn').disabled = false; }
+}
+
+/* ============================ 收藏 ============================ */
+async function renderFavorites() {
+  $('#view').innerHTML = '<div class="page-title">我的收藏 </div><div id="favgrid"><div class="state-box">加载中…</div></div>';
+  try {
+    const d = await api('favorite.list');
+    const items = d.items || [];
+    $('#favgrid').innerHTML = items.length ? `<div class="grid">${items.map(cardHtml).join('')}</div>`
+      : '<div class="state-box">还没有收藏任何商品<br><span class="hint">在商品卡片上点 ♥ 就能收藏</span></div>';
+    bindCards($('#favgrid'));
+  } catch (e) { $('#favgrid').innerHTML = `<div class="state-box">${esc(e.message)}</div>`; }
+}
+
+/* ============================ 发布 + 估价 + 价格走势 ============================ */
+function renderPublish() {
+  S.pubImage = ''; S.pubThumb = ''; S.pubPreview = ''; S.pubEstimate = null; S.pubTrend = null;
+  $('#view').innerHTML = `
+  <div class="page-title">发布二手商品</div>
+  <div class="card">
+    <label class="field">商品名称<input id="pt" maxlength="40" placeholder="例如：索尼 WH-1000XM4 头戴降噪耳机"></label>
+    <div style="display:flex;gap:8px">
+      <label class="field" style="flex:1">分类<select id="pcat">${CATS.slice(1).map(c => `<option>${esc(c)}</option>`).join('')}</select></label>
+      <label class="field" style="flex:1">成色<select id="pcond">${CONDS.map(c => `<option ${c === '九成新' ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+    </div>
+    <label class="field">价格（元）<input id="pprice" type="number" inputmode="decimal" min="0" step="1" value=""></label>
+    <label class="field">标签（逗号分隔，选填）<input id="ptags" placeholder="耳机,降噪,索尼"></label>
+    <div style="display:flex;gap:8px;align-items:center">
+      <label class="btn small ghost" style="display:inline-block">选择图片…<input id="pfile" type="file" accept="image/*" style="display:none"></label>
+      <span class="hint" id="pimgHint">图片可选</span>
+    </div>
+    <div id="pprevBox"></div>
+    <div class="status-row">
+      <button class="btn small" id="pEstBtn">AI 估价</button>
+      <button class="btn small" id="pTrendBtn">价格走势</button>
+    </div>
+    <div id="pEstBox"></div>
+    <div id="pTrendBox"></div>
+    <label class="field" style="margin-top:10px">商品描述
+      <textarea id="pdesc" placeholder="介绍成色、使用时长、配件、交易方式……"></textarea></label>
+    <div style="display:flex;gap:8px">
+      <button class="btn small" id="pDescBtn">AI 生成描述</button>
+      <span class="hint" id="pDescHint" style="align-self:center"></span>
+    </div>
+    <div class="error" id="perr"></div>
+    <button class="btn primary block" id="pSubmit" style="margin-top:6px">发 布</button>
+  </div>`;
+  $('#pfile').onchange = async ev => {
+    const f = ev.target.files[0]; if (!f) return;
+    try {
+      const r = await compressImage(f);
+      S.pubImage = r.full; S.pubThumb = r.thumb; S.pubPreview = r.preview;
+      $('#pprevBox').innerHTML = `<img class="preview" src="${r.preview}">`;
+      $('#pimgHint').textContent = '已选择图片，将随商品一起上传';
+    } catch (e) { $('#perr').textContent = '图片读取失败'; }
+  };
+  $('#pDescBtn').onclick = async () => {
+    const title = $('#pt').value.trim(); if (!title) { $('#perr').textContent = '请先填写商品名称'; return; }
+    const b = $('#pDescBtn'); b.disabled = true; b.textContent = '生成中…';
+    try {
+      const d = await api('ai.describe', { title, category: $('#pcat').value, condition: $('#pcond').value, price: parseFloat($('#pprice').value) || 0 });
+      $('#pdesc').value = d.description; $('#pDescHint').textContent = d.source === 'ai' ? 'AI 生成' : '本地模板';
+    } catch (e) { $('#pDescHint').textContent = e.message; }
+    b.disabled = false; b.textContent = 'AI 生成描述';
+  };
+  $('#pEstBtn').onclick = async () => {
+    const title = $('#pt').value.trim(); if (!title) { $('#perr').textContent = '请先填写商品名称'; return; }
+    const b = $('#pEstBtn'); b.disabled = true; b.textContent = '估价中…';
+    try {
+      const d = await api('ai.estimate', { title, category: $('#pcat').value, condition: $('#pcond').value, description: $('#pdesc').value });
+      S.pubEstimate = d;
+      $('#pEstBox').innerHTML = `<div class="est-box"><div class="est-price">¥ ${d.low} – ¥ ${d.high}</div>
+        <div>${esc(d.reason || '')}</div><div class="hint">来源：${d.source === 'ai' ? 'AI 模型' : '本地参考（同分类在售价）'}</div>
+        <button class="btn small primary" id="useEst" style="margin-top:6px">采用建议价 ¥ ${Math.round((d.low + d.high) / 2)}</button></div>`;
+      $('#useEst').onclick = () => { $('#pprice').value = Math.round((d.low + d.high) / 2); toast('已采用建议价'); };
+    } catch (e) { $('#perr').textContent = e.message; }
+    b.disabled = false; b.textContent = 'AI 估价';
+  };
+  $('#pTrendBtn').onclick = async () => {
+    const title = $('#pt').value.trim(); if (!title) { $('#perr').textContent = '请先填写商品名称'; return; }
+    const b = $('#pTrendBtn'); b.disabled = true; b.textContent = '分析中…';
+    try {
+      const d = await api('ai.price_trend', { title, category: $('#pcat').value, condition: $('#pcond').value, description: $('#pdesc').value });
+      S.pubTrend = d;
+      $('#pTrendBox').innerHTML = `<div class="est-box"><div><b>新品市场价 ¥${d.new_price}</b> · 本商品估价 ¥${d.low} – ¥${d.high}</div>
+        <canvas id="trendCanvas"></canvas>
+        <div class="hint">${esc(d.note || '')}（来源：${d.source === 'ai' ? 'AI 模型' : '本地规则估算'}）</div></div>`;
+      drawTrend($('#trendCanvas'), d.points || []);
+    } catch (e) { $('#perr').textContent = e.message; }
+    b.disabled = false; b.textContent = '价格走势';
+  };
+  $('#pSubmit').onclick = async () => {
+    const title = $('#pt').value.trim(); if (title.length < 2) { $('#perr').textContent = '商品名称至少 2 个字'; return; }
+    const price = parseFloat($('#pprice').value); if (!(price > 0)) { $('#perr').textContent = '请填写价格'; return; }
+    const payload = { title, description: $('#pdesc').value.trim(), price, category: $('#pcat').value, condition: $('#pcond').value, tags: $('#ptags').value.trim() };
+    if (S.pubImage) { payload.image_b64 = S.pubImage; payload.thumb_b64 = S.pubThumb; }
+    const b = $('#pSubmit'); b.disabled = true; b.textContent = '发布中…';
+    try { await api('product.publish', payload); toast('发布成功，已上架'); S.tab = 'home'; setTab('home'); }
+    catch (e) { $('#perr').textContent = e.message; b.disabled = false; b.textContent = '发 布'; }
+  };
+  if (refreshPublishExtras._est) {} /* noop */
+}
+function compressImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const max = 1000; let w = img.width, h = img.height;
+        if (w > max || h > max) { const r = Math.min(max / w, max / h); w = Math.round(w * r); h = Math.round(h * r); }
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h);
+        const full = c.toDataURL('image/jpeg', 0.82).split(',')[1];
+        const tw = Math.min(300, w), th = Math.round(h * tw / w);
+        const c2 = document.createElement('canvas'); c2.width = tw; c2.height = th;
+        const g2 = c2.getContext('2d'); g2.fillStyle = '#fff'; g2.fillRect(0, 0, tw, th); g2.drawImage(img, 0, 0, tw, th);
+        const thumb = c2.toDataURL('image/jpeg', 0.78).split(',')[1];
+        resolve({ full, thumb, preview: 'data:image/jpeg;base64,' + thumb });
+      };
+      img.onerror = reject; img.src = reader.result;
+    };
+    reader.onerror = reject; reader.readAsDataURL(file);
+  });
+}
+function drawTrend(canvas, points) {
+  if (!canvas || !points || !points.length) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth || 340, h = 220;
+  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  const ctx = canvas.getContext('2d'); ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+  const left = 46, right = 14, top = 26, bottom = 24, pw = w - left - right, ph = h - top - bottom;
+  const vals = points.flatMap(p => [p.new, p.used]);
+  let vmax = Math.max.apply(null, vals) * 1.12, vmin = Math.min.apply(null, vals) * 0.85;
+  if (vmax <= vmin) vmax = vmin + 1;
+  ctx.font = '11px sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (let i = 0; i < 5; i++) {
+    const y = top + ph * i / 4;
+    ctx.strokeStyle = '#edeff5'; ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(left + pw, y); ctx.stroke();
+    ctx.fillStyle = '#7a8194'; ctx.fillText(Math.round(vmax - (vmax - vmin) * i / 4), left - 6, y);
+  }
+  const n = points.length;
+  const xs = i => left + pw * i / Math.max(1, n - 1);
+  const ys = v => top + ph * (1 - (v - vmin) / (vmax - vmin));
+  ctx.textAlign = 'center';
+  points.forEach((p, i) => { ctx.fillStyle = '#7a8194'; ctx.fillText(p.month, xs(i), top + ph + 14); });
+  [['new', '#1570ef', '新品市场价'], ['used', '#f79009', '本商品估价']].forEach(([key, color, label]) => {
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2;
+    ctx.beginPath(); points.forEach((p, i) => { const x = xs(i), y = ys(p[key]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke();
+    points.forEach((p, i) => { ctx.beginPath(); ctx.arc(xs(i), ys(p[key]), 3, 0, Math.PI * 2); ctx.fill(); });
+  });
+  ctx.textAlign = 'left'; ctx.font = '11px sans-serif';
+  ctx.fillStyle = '#1570ef'; ctx.fillText('● 新品市场价', left, 12);
+  ctx.fillStyle = '#f79009'; ctx.fillText('● 本商品估价', left + 96, 12);
+}
+
+/* ============================ 消息 ============================ */
+async function renderMessages() {
+  $('#view').innerHTML = '<div class="page-title">我的消息 <small id="mSub"></small></div><div id="inbox"><div class="state-box">加载中…</div></div>';
+  try {
+    const d = await api('message.inbox');
+    S.inbox = d.items || [];
+    $('#mSub').textContent = d.unread ? `${S.inbox.length} 个会话 · ${d.unread} 条未读` : `${S.inbox.length} 个会话`;
+    $('#inbox').innerHTML = S.inbox.length ? S.inbox.map(c => `
+      <div class="mrow" data-id="${c.product_id}">
+        <div class="mtxt"><div class="mtitle">${esc(c.title)}</div>
+          <div class="mlast">${c.last_is_mine ? '我：' : esc(c.last_from) + '：'}${esc(c.last_content || '')}</div></div>
+        <div style="text-align:right"><div class="mtime">${esc((c.last_time || '').slice(5, 16))}</div>
+          ${c.unread ? `<span class="unread-dot">${c.unread} 未读</span>` : '<span class="hint">已读</span>'}</div>
+      </div>`).join('') : '<div class="state-box">还没有消息<br><span class="hint">在商品详情页给卖家留个言，对方回复后会出现在这里</span></div>';
+    $$('#inbox .mrow').forEach(r => r.onclick = () => openDetail(parseInt(r.dataset.id, 10)));
+    S.unread = d.unread || 0; updateBadge();
+  } catch (e) { $('#inbox').innerHTML = `<div class="state-box">${esc(e.message)}</div>`; }
+}
+
+/* ============================ 我的 ============================ */
+async function renderMe() {
+  $('#view').innerHTML = '<div class="page-title">我的</div><div id="mebox"><div class="state-box">加载中…</div></div>';
+  try {
+    const me = await api('auth.me');
+    const st = await api('stats.sentiment');
+    S.stats = me.stats || {}; S.sentiment = st;
+    const counts = st.counts || {}; const total = st.total || 0;
+    const colors = { '正面': '#12b76a', '中性': '#f79009', '负面': '#d92d20' };
+    const bars = ['正面', '中性', '负面'].map(k => {
+      const n = counts[k] || 0; const pct = total ? Math.round(n * 100 / total) : 0;
+      return `<div class="bar-row"><span class="bname">${k}</span><div class="bar"><i style="width:${pct}%;background:${colors[k]}"></i></div>
+        <span class="bnum">${n} 条 · ${pct}%</span></div>`;
+    }).join('');
+    $('#mebox').innerHTML = `
+      <div class="card"><div style="display:flex;gap:12px;align-items:center">
+        <div class="avatar">${esc((me.user.nickname || me.user.username || '?').slice(0, 1))}</div>
+        <div><div style="font-size:18px;font-weight:700">${esc(me.user.nickname)}</div>
+          <div class="hint">@${esc(me.user.username)} · 注册于 ${esc((me.user.created_at || '').slice(0, 10))}</div></div></div>
+        <div class="stats"><div><b>${me.stats.products}</b><span>发布</span></div><div><b>${me.stats.favorites}</b><span>收藏</span></div><div><b>${me.stats.messages}</b><span>收到留言</span></div></div>
+      </div>
+      <div class="box"><h3>留言情感分布</h3>
+        ${total ? bars : '<div class="hint">还没有收到买家留言；有人咨询后这里会显示正 / 中 / 负占比。</div>'}</div>
+      <div class="box"><h3>服务器</h3><div class="hint">${esc(apiBase())}</div>
+        <button class="btn small danger" id="logoutBtn" style="margin-top:8px">退出登录</button></div>`;
+    $('#logoutBtn').onclick = async () => {
+      try { await api('auth.logout'); } catch (e) {}
+      S.token = ''; S.user = null; saveAuth(); S.tab = 'home'; renderLogin();
+    };
+  } catch (e) { $('#mebox').innerHTML = `<div class="state-box">${esc(e.message)}</div>`; }
+}
+
+/* ============================ 启动 ============================ */
+bindTabbar();
+if (S.token && S.user) enterApp(); else renderLogin();

@@ -8,6 +8,8 @@
 
 > 组内写中期/结课报告的同学，先看 [docs/中期报告备注.md](docs/中期报告备注.md)：里面有章节与素材的对照表、模块层次、数据字典、流程图文字稿和踩坑记录，可以直接引用。
 
+> **V1.2（移动端 + 云托管）**：新增响应式移动 H5（`mobile/`）与 Android APK（`dist/CampusTradeMobile.apk`，源码在 `android/`）；新增 HTTP API（`server/http_api.py`，与桌面客户端共用同一套 Service / SQLite）；已部署到 CloudBase 云托管：**https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com**（手机浏览器直接打开即可）；发布页新增「价格走势」（新品市场价 + 本商品估价近 6 个月示意曲线）。详见 [docs/V1.2-更新说明.md](docs/V1.2-更新说明.md)。
+
 ---
 
 ## 一、功能对照（任务书要求）
@@ -214,9 +216,10 @@ Service 持有的 AIClient 实例实现热加载，不需要重启进程。
 ## 六、测试
 
 ```bash
-python tools/smoke_test.py        # 接口层 57 项：账号/商品/收藏/留言/权限/AI 兜底/设置热加载/图片/状态/消息中心/筛选/估价
+python tools/smoke_test.py        # 接口层 59 项：账号/商品/收藏/留言/权限/AI 兜底/设置热加载/图片/状态/消息中心/筛选/估价/价格走势
 python tools/ui_flow_test.py      # 界面全流程 25 项：登录→筛选→搜索→收藏→发布→留言→客服→设置
 python tools/ui_features_test.py  # 新增界面功能 27 项：筛选、图片、估价、状态流转、消息中心、情感看板
+python tools/http_api_test.py     # 移动端 HTTP API 11 项：静态页、CORS、登录鉴权、价格走势
 python tools/concurrency_test.py  # 50 线程 × 10 次请求并发测试，结果写入 docs/并发测试结果.md
 ```
 

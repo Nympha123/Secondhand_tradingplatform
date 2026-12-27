@@ -1,0 +1,7 @@
+{
+  "envId": "campus-trade-hl-d1fcxfnb7a271212",
+  "$schema": "https://static.cloudbase.net/cli/cloudbaserc.schema.json",
+  "cloudrun": {
+    "name": "campus-trade"
+  }
+}

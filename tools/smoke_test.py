@@ -1,4 +1,4 @@
-﻿"""服务端冒烟测试：覆盖注册/登录/发布/列表/搜索/收藏/留言/AI 兜底。
+"""服务端冒烟测试：覆盖注册/登录/发布/列表/搜索/收藏/留言/AI 兜底。
 
 用法： python tools/smoke_test.py
 """
@@ -254,6 +254,11 @@ def run_checks(db):
 
     est = c.call("ai.estimate", title="带图测试台灯", category="生活用品", condition="九成新")
     check("AI 估价返回区间", est["low"] > 0 and est["high"] >= est["low"] and est["reason"])
+    trend = c.call("ai.price_trend", title="带图测试台灯", category="生活用品", condition="九成新")
+    check("价格走势含新品价与 6 个月数据点", trend["new_price"] > 0 and len(trend["points"]) == 6
+          and all("month" in p and "new" in p and "used" in p for p in trend["points"]))
+    check("新品市场价高于二手估价", trend["points"][-1]["new"] >= trend["high"] >= trend["low"]
+          and trend["low"] > 0 and trend["reason"])
     parsed = c.call("ai.parse_query", query="100 以内九成新的台灯")
     check("自然语言解析出价格与成色", parsed["max_price"] == 100.0 and parsed["condition"] == "九成新",
           parsed)

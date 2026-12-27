@@ -97,6 +97,7 @@ class Service:
             "ai.chat": self.ai_chat,
             "ai.sentiment": self.ai_sentiment,
             "ai.estimate": self.ai_estimate,
+            "ai.price_trend": self.ai_price_trend,
             "ai.parse_query": self.ai_parse_query,
             "meta.info": self.meta_info,
             "settings.get": self.settings_get,
@@ -513,6 +514,44 @@ class Service:
         low, high, reason, source = self.ai.estimate_price(
             title, category, condition, description, market)
         return {"low": low, "high": high, "reason": reason, "source": source}
+
+    def ai_price_trend(self, ctx, d):
+        """新品市场价 + 本商品估价近 6 个月走势（估算示意）。"""
+        self._require(ctx)
+        title = str(d.get("title", "")).strip()
+        if not title:
+            raise ApiError("BAD_REQUEST", "请先填写商品名称")
+        category = str(d.get("category", "其他")).strip()
+        condition = str(d.get("condition", "九成新")).strip()
+        description = str(d.get("description", ""))[:300]
+        market = [r["price"] for r in self.db.query(
+            "SELECT price FROM products WHERE category = ? AND status != 'sold' ORDER BY id DESC LIMIT 30",
+            (category,))]
+        data, source = self.ai.price_trend(title, category, condition, description, market)
+        low, high, reason, est_src = self.ai.estimate_price(
+            title, category, condition, description, market)
+        data = dict(data)
+        # 统一月份标签为“最近 6 个月”，避免模型自由发挥的月份对不上
+        try:
+            from datetime import datetime
+            now = datetime.now()
+            labels = []
+            for i in range(5, -1, -1):
+                m = now.month - i
+                y = now.year
+                while m <= 0:
+                    m += 12
+                    y -= 1
+                labels.append(f"{m}月")
+            points = [dict(pt) for pt in (data.get("points") or [])]
+            for i, pt in enumerate(points[:6]):
+                pt["month"] = labels[i]
+            data["points"] = points
+        except Exception:  # noqa: BLE001
+            pass
+        data.update({"source": source, "low": low, "high": high,
+                     "reason": reason, "estimate_source": est_src})
+        return data
 
     def ai_parse_query(self, ctx, d):
         query = str(d.get("query", "")).strip()

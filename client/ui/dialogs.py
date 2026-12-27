@@ -1,8 +1,8 @@
 """发布商品、商品详情、AI 客服三个对话框。"""
 import base64
 
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QImage, QPixmap
+from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import (QDialog, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout,
                              QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
                              QSizePolicy, QTextEdit, QVBoxLayout, QWidget)
@@ -119,6 +119,11 @@ class PublishDialog(_BaseDialog):
         self.estimate_label.setWordWrap(True)
         self.estimate_label.setStyleSheet(f"color:{MUTED}; font-size:8.5pt;")
         est_row.addWidget(self.estimate_label, 1)
+        self.trend_btn = QPushButton("价格走势")
+        self.trend_btn.setProperty("role", "ghost")
+        self.trend_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.trend_btn.clicked.connect(self.show_trend)
+        est_row.addWidget(self.trend_btn)
         self.apply_price_btn = QPushButton("采用建议价")
         self.apply_price_btn.setProperty("role", "link")
         self.apply_price_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -252,6 +257,31 @@ class PublishDialog(_BaseDialog):
             return
         mid = (float(self._estimate["low"]) + float(self._estimate["high"])) / 2
         self.price_box.setValue(round(mid))
+
+    def show_trend(self):
+        title = self.title_input.text().strip()
+        if not title:
+            self.error.setText("请先填写商品名称，才能生成价格走势")
+            return
+        self.trend_btn.setEnabled(False)
+        self.trend_btn.setText("分析中…")
+        payload = {"title": title, "category": self.category_box.currentText(),
+                   "condition": self.condition_box.currentText(),
+                   "description": self.desc_input.toPlainText().strip()}
+        self.tasks.run(lambda: self.client.call("ai.price_trend", **payload),
+                       self._on_trend, self._on_trend_error)
+
+    def _on_trend(self, data):
+        self.trend_btn.setEnabled(True)
+        self.trend_btn.setText("价格走势")
+        self._trend = data
+        dlg = PriceTrendDialog(data, self)
+        dlg.exec()
+
+    def _on_trend_error(self, code, message):
+        self.trend_btn.setEnabled(True)
+        self.trend_btn.setText("价格走势")
+        self.estimate_label.setText(message)
 
     def generate_description(self):
         title = self.title_input.text().strip()
@@ -796,3 +826,107 @@ class AssistantDialog(_BaseDialog):
         self.chat_layout.insertWidget(self.chat_layout.count() - 1, bubble)
         QTimer.singleShot(0, lambda: self.scroll.verticalScrollBar().setValue(
             self.scroll.verticalScrollBar().maximum()))
+
+
+# ---------------------------------------------------------------- 价格走势
+class TrendChart(QWidget):
+    """手绘双折线图：新品市场价 vs 本商品估价。"""
+
+    def __init__(self, points, parent=None):
+        super().__init__(parent)
+        self.points = list(points or [])
+        self.setMinimumHeight(250)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        w, h = self.width(), self.height()
+        left, right, top, bottom = 56, 18, 26, 30
+        pw, ph = w - left - right, h - top - bottom
+        if pw <= 10 or ph <= 10 or not self.points:
+            return
+        values = [pt["new"] for pt in self.points] + [pt["used"] for pt in self.points]
+        vmax = max(values) * 1.12
+        vmin = min(values) * 0.85
+        if vmax <= vmin:
+            vmax = vmin + 1
+        for i in range(5):
+            y = top + ph * i / 4
+            p.setPen(QPen(QColor("#EDEFF5"), 1))
+            p.drawLine(int(left), int(y), int(left + pw), int(y))
+            p.setPen(QColor("#7A8194"))
+            val = vmax - (vmax - vmin) * i / 4
+            p.drawText(QRectF(0, y - 8, left - 8, 16),
+                       int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter),
+                       f"{val:.0f}")
+        n = len(self.points)
+
+        def xy(i, key):
+            x = left + (pw * i / max(1, n - 1))
+            y = top + ph * (1 - (self.points[i][key] - vmin) / (vmax - vmin))
+            return QPointF(x, y)
+
+        p.setPen(QColor("#7A8194"))
+        for i, pt in enumerate(self.points):
+            cx = left + pw * i / max(1, n - 1)
+            p.drawText(QRectF(cx - 24, top + ph + 6, 48, 16),
+                       int(Qt.AlignmentFlag.AlignCenter), str(pt.get("month", "")))
+        for key, color in (("new", QColor("#1570EF")), ("used", QColor("#F79009"))):
+            pen = QPen(color, 2.4)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            p.setPen(pen)
+            pts = [xy(i, key) for i in range(n)]
+            for i in range(n - 1):
+                p.drawLine(pts[i], pts[i + 1])
+            p.setBrush(color)
+            for pt in pts:
+                p.drawEllipse(pt, 3.6, 3.6)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            last = pts[-1]
+            p.setPen(color)
+            p.drawText(QRectF(last.x() - 46, last.y() - 22, 60, 16),
+                       int(Qt.AlignmentFlag.AlignRight), f"¥{self.points[-1][key]}")
+        p.setPen(QColor("#1570EF"))
+        p.drawText(QRectF(left, 0, 110, 18), int(Qt.AlignmentFlag.AlignLeft), "● 新品市场价")
+        p.setPen(QColor("#F79009"))
+        p.drawText(QRectF(left + 110, 0, 130, 18), int(Qt.AlignmentFlag.AlignLeft), "● 本商品估价")
+
+
+class PriceTrendDialog(_BaseDialog):
+    def __init__(self, data: dict, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("价格走势参考")
+        self.setFixedSize(620, 520)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(22, 18, 22, 16)
+        root.setSpacing(8)
+        title = QLabel("价格走势参考")
+        title.setObjectName("H1")
+        root.addWidget(title)
+        sub = QLabel("新品市场价与本商品二手估价的近 6 个月示意，仅供参考")
+        sub.setObjectName("Muted")
+        root.addWidget(sub)
+        summary = QLabel(f"新品市场价：¥{data.get('new_price', '—')}    "
+                         f"本商品估价：¥{data.get('low', '—')} – ¥{data.get('high', '—')}")
+        summary.setStyleSheet("font-size:11.5pt; font-weight:600;")
+        root.addWidget(summary)
+        chart = TrendChart(data.get("points") or [])
+        root.addWidget(chart)
+        src = "AI 模型（DeepSeek）" if data.get("source") == "ai" else "本地规则估算"
+        note = QLabel(f"说明：{data.get('note', '')}（来源：{src}）")
+        note.setWordWrap(True)
+        note.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        root.addWidget(note)
+        reason = QLabel("定价理由：" + str(data.get("reason", "")))
+        reason.setWordWrap(True)
+        reason.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        root.addWidget(reason)
+        root.addStretch(1)
+        btns = QHBoxLayout()
+        btns.addStretch(1)
+        close = QPushButton("关闭")
+        close.clicked.connect(self.accept)
+        btns.addWidget(close)
+        root.addLayout(btns)
