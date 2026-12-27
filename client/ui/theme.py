@@ -18,7 +18,6 @@ QMainWindow,QDialog {background:@bg;}
 #Header {border-bottom:1px solid @line;}
 #Card,#Panel {background:@card;border:1px solid @line;border-radius:4px;}
 #Card:hover {border-color:@text;}
-#Card:focus, QWidget[openable="true"]:focus, #Panel[openable="true"]:focus {border:2px solid #1262A2;}
 #H1 {font-size:20pt;font-weight:800;}
 #H2 {font-size:13pt;font-weight:700;}
 #Muted {color:@muted;}
@@ -61,8 +60,6 @@ QPushButton[role="avatar"] {background:@soft;border:1px solid @line;border-radiu
 QPushButton[role="avatar"]:hover {border-color:@text;}
 QPushButton[role="tab"] {border:0;border-bottom:3px solid transparent;background:white;font-size:12pt;padding:5px 2px;color:@muted;}
 QPushButton[role="tab"]:checked {border-bottom:3px solid @signal;color:@text;font-weight:700;}
-QPushButton:focus,QPushButton[role]:focus,QLineEdit:focus,QComboBox:focus,QSpinBox:focus,
-QDoubleSpinBox:focus,QPlainTextEdit:focus,QTextEdit:focus,QCheckBox:focus {border:2px solid #1262A2;}
 QPushButton:disabled,QPushButton[role]:disabled,QLineEdit:disabled,QComboBox:disabled,QSpinBox:disabled,QTextEdit:disabled {
  background:#E7EAE7;border:1px dashed #929A97;color:#565D60;}
 QScrollArea,QScrollArea > QWidget > QWidget {border:none;background:transparent;}

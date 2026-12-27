@@ -50,7 +50,7 @@ def main():
         try:
             c = Client("127.0.0.1", PORT, timeout=30)
             c.connect()
-            c.token = c.call("auth.login", username="alice", password="123456")["token"]
+            c.token = c.call("auth.login", username="100001", password="123456")["token"]
             barrier.wait(timeout=60)
             for k in range(N_REQUESTS):
                 t0 = time.perf_counter()

@@ -1,6 +1,6 @@
 'use strict';
 /* 校园易物 移动版/网页版：单页 H5，复用同一套后端 action（经 HTTP /api/<action>） */
-const WEB_VERSION = '1.4.4';
+const WEB_VERSION = '1.4.5';
 const CATEGORY_COLORS = {
   '教材书籍': ['#ECEFEB', '#181B1D'], '数码电子': ['#ECEFEB', '#181B1D'], '生活用品': ['#ECEFEB', '#181B1D'],
   '运动器材': ['#ECEFEB', '#181B1D'], '服饰鞋包': ['#ECEFEB', '#181B1D'], '乐器文娱': ['#ECEFEB', '#181B1D'],
@@ -63,13 +63,13 @@ function renderLogin() {
     <div class="card">
       <div class="tabs"><button id="tabLogin" class="${reg ? '' : 'active'}">登录</button><button id="tabReg" class="${reg ? 'active' : ''}">注册</button></div>
       <label class="field">服务器地址<input id="srv" placeholder="http://192.168.x.x:8765" value="${esc(apiBase())}"></label>
-      <label class="field">用户名<input id="luser" placeholder="alice" autocomplete="username"></label>
-      ${reg ? '<label class="field">昵称<input id="lnick" placeholder="同学怎么称呼你"></label>' : ''}
-      <label class="field">密码<input id="lpass" type="password" placeholder="123456" autocomplete="current-password"></label>
+      ${reg ? '' : '<label class="field">数字 ID<input id="luser" placeholder="请输入数字 ID" autocomplete="username"></label>'}
+      ${reg ? '<label class="field">昵称<input id="lnick" placeholder="昵称"></label>' : ''}
+      <label class="field">密码<input id="lpass" type="password" placeholder="密码" autocomplete="current-password"></label>
       <div class="error" id="lerr"></div>
       <button class="btn primary block" id="doLogin">${reg ? '注册并登录' : '登 录'}</button>
-      <button class="btn block ghost" id="guestBtn" style="margin-top:8px">👀 游客先逛逛（仅浏览）</button>
-      <p class="hint" style="margin-top:10px">演示账号：alice / bob / carol，密码均为 123456。手机请填电脑的局域网 IP（如 http://192.168.1.5:8765）。</p>
+      <button class="btn block ghost" id="guestBtn" style="margin-top:8px">游客</button>
+      <p class="hint" style="margin-top:10px">手机请填电脑的局域网 IP（如 http://192.168.1.5:8765）。</p>
     </div>
     <div class="card" style="margin-top:12px">
       <div class="dl-title">下载客户端</div>
@@ -86,20 +86,29 @@ function renderLogin() {
   $('#guestBtn').onclick = () => { S.guest = true; S.token = ''; S.user = null; enterApp(); };
 }
 async function doLogin() {
-  const srv = $('#srv').value.trim(); const u = $('#luser').value.trim(); const p = $('#lpass').value;
+  const srv = $('#srv').value.trim(); const p = $('#lpass').value;
+  const reg = S.authTab === 'register';
   const errEl = $('#lerr'); errEl.textContent = '';
-  if (!u || !p) { errEl.textContent = '请输入用户名和密码'; return; }
+  if (!p) { errEl.textContent = reg ? '请输入密码' : '请输入数字 ID 和密码'; return; }
+  if (!reg && !$('#luser').value.trim()) { errEl.textContent = '请输入数字 ID 和密码'; return; }
   if (srv) { S.apiBase = srv.replace(/\/+$/, ''); localStorage.setItem('ct_api', S.apiBase); }
   const btn = $('#doLogin'); btn.disabled = true; btn.textContent = '请稍候…';
   try {
-    if (S.authTab === 'register') {
-      const nick = ($('#lnick') && $('#lnick').value.trim()) || u;
-      await api('auth.register', { username: u, password: p, nickname: nick }, false);
+    let loginId = '';
+    if (reg) {
+      const nick = ($('#lnick') && $('#lnick').value.trim()) || '';
+      if (!nick) { errEl.textContent = '请输入昵称'; btn.disabled = false; btn.textContent = '注册并登录'; return; }
+      if (p.length < 6) { errEl.textContent = '密码至少 6 位'; btn.disabled = false; btn.textContent = '注册并登录'; return; }
+      const created = await api('auth.register', { password: p, nickname: nick }, false);
+      loginId = created.user.username; // 系统自动分配的数字 ID
+    } else {
+      loginId = $('#luser').value.trim();
     }
-    const d = await api('auth.login', { username: u, password: p }, false);
+    const d = await api('auth.login', { username: loginId, password: p }, false);
     S.token = d.token; S.user = d.user; S.guest = false; saveAuth();
     enterApp();
-  } catch (e) { errEl.textContent = e.message || '登录失败'; btn.disabled = false; btn.textContent = S.authTab === 'register' ? '注册并登录' : '登 录'; }
+    if (reg) toast('注册成功，你的数字 ID：' + loginId, 5000);
+  } catch (e) { errEl.textContent = e.message || '登录失败'; btn.disabled = false; btn.textContent = reg ? '注册并登录' : '登 录'; }
 }
 
 /* ============================ 框架 / 导航 ============================ */
@@ -608,11 +617,8 @@ function renderGuestMe() {
       <div><div style="font-size:18px;font-weight:700">游客</div><div class="hint">仅可浏览商品、筛选、智能搜索与查看详情</div></div></div>
       <div class="hint" style="margin-top:8px">登录后可使用：收藏、发布、留言咨询、我的发布、AI 客服、情感看板。</div>
       <button class="btn primary block" id="guestLogin" style="margin-top:10px">登录 / 注册</button></div>
-    <div class="box"><h3>下载客户端</h3><div class="dl-links"><span class="hint">正在获取最新版本…</span></div></div>
-    <div class="box"><h3>关于</h3><div class="hint">网页版 v${WEB_VERSION}。游客模式不会保存你的浏览记录。</div>
-      <button class="btn small" id="guestUpdate" style="margin-top:6px">检查更新</button></div>`;
+    <div class="box"><h3>下载客户端</h3><div class="dl-links"><span class="hint">正在获取最新版本…</span></div></div>`;
   $('#guestLogin').onclick = exitGuest;
-  $('#guestUpdate').onclick = () => checkForUpdates(false);
   if (!S.latestManifest) loadManifest().then(renderDownloadLinks); else renderDownloadLinks();
 }
 
@@ -702,7 +708,7 @@ async function renderSettings() {
     $('#setBox').innerHTML = `
       <div class="box"><h3>修改密码</h3>
         <label class="field">原密码<input id="oldPwd" type="password" autocomplete="current-password"></label>
-        <label class="field">新密码（至少 6 位）<input id="newPwd" type="password" autocomplete="new-password"></label>
+        <label class="field">新密码<input id="newPwd" type="password" autocomplete="new-password"></label>
         <label class="field">确认新密码<input id="newPwd2" type="password" autocomplete="new-password"></label>
         <div class="error" id="pwdErr"></div>
         <button class="btn small primary" id="pwdBtn">保存密码</button>
@@ -716,9 +722,7 @@ async function renderSettings() {
         <div class="error" id="aiErr"></div>
         <button class="btn small primary" id="aiSave" ${dis}>保存 AI 设置</button>
         <div class="hint" id="aiMsg" style="margin-top:4px"></div>
-      </div>
-      <div class="box"><h3>关于</h3><div class="hint">校园易物 v${WEB_VERSION} · 网页端 / APK / EXE 共用后端与功能；调用大模型失败会自动回退本地规则。</div>
-        <button class="btn small" id="aboutUpdate" style="margin-top:6px">检查更新</button></div>`;
+      </div>`;
     $('#pwdBtn').onclick = async () => {
       const oldp = $('#oldPwd').value, np = $('#newPwd').value, np2 = $('#newPwd2').value;
       if (!oldp || !np) { $('#pwdErr').textContent = '请填写原密码和新密码'; return; }
@@ -734,7 +738,6 @@ async function renderSettings() {
       try { await api('settings.save', payload); toast('AI 设置已保存并热加载'); renderSettings(); }
       catch (e) { $('#aiErr').textContent = e.message; }
     };
-    $('#aboutUpdate').onclick = () => checkForUpdates(false);
   } catch (e) { $('#setBox').innerHTML = `<div class="state-box">${esc(e.message)}</div>`; }
 }
 

@@ -62,11 +62,11 @@ def main():
         check("GET /api/ping", json.loads(get("/api/ping")[2])["data"]["pong"] is True)
         res = post("product.list")
         check("POST /api/product.list 免登录可用", res["ok"] and res["data"]["total"] == 12)
-        login = post("auth.login", {"username": "alice", "password": "123456"})
+        login = post("auth.login", {"username": "100001", "password": "123456"})
         check("HTTP 登录返回 token", login["ok"] and bool(login["data"]["token"]))
         token = login["data"]["token"]
         me = post("auth.me", token=token)
-        check("HTTP 鉴权生效", me["ok"] and me["data"]["user"]["username"] == "alice")
+        check("HTTP 鉴权生效", me["ok"] and me["data"]["user"]["username"] == "100001")
         bad = post("product.set_status", {"product_id": 1, "status": "sold"})
         check("未登录写操作被拒绝", (not bad["ok"]) and bad["error"]["code"] == "AUTH_REQUIRED", str(bad)[:200])
         trend = post("ai.price_trend", {"title": "测试耳机", "category": "数码电子", "condition": "九成新"}, token)

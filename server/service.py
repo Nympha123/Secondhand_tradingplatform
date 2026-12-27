@@ -131,31 +131,38 @@ class Service:
         return user
 
     # ------------------------------------------------------------------ 账号
+    def _next_numeric_id(self) -> str:
+        """系统分配数字 ID：100001 起，取已有纯数字用户名中最大者 +1。"""
+        numeric = [int(r["username"]) for r in self.db.query("SELECT username FROM users")
+                   if str(r["username"]).isdigit()]
+        candidate = max([100000] + numeric) + 1
+        while self.db.query_one("SELECT 1 FROM users WHERE username = ?", (str(candidate),)):
+            candidate += 1
+        return str(candidate)
+
     def register(self, ctx, d):
-        username = str(d.get("username", "")).strip()
+        """注册只需昵称 + 密码；登录用的数字 ID 由系统自动分配，不接受客户端指定。"""
         password = str(d.get("password", ""))
-        nickname = str(d.get("nickname", "")).strip() or username
-        if not (3 <= len(username) <= 20) or not username.replace("_", "").isalnum():
-            raise ApiError("BAD_USERNAME", "用户名需为 3~20 位字母、数字或下划线")
+        nickname = str(d.get("nickname", "")).strip() or "同学"
         if len(password) < 6:
             raise ApiError("BAD_PASSWORD", "密码至少 6 位")
         if len(nickname) > 20:
             raise ApiError("BAD_NICKNAME", "昵称不能超过 20 个字符")
-        if self.db.query_one("SELECT id FROM users WHERE username = ?", (username,)):
-            raise ApiError("CONFLICT", "该用户名已被注册")
+        username = self._next_numeric_id()
         salt, digest = hash_password(password)
         user_id = self.db.execute(
             "INSERT INTO users(username, password_salt, password_hash, nickname) VALUES(?,?,?,?)",
             (username, salt, digest, nickname),
         )
-        return {"user": _user_public(self.db.query_one("SELECT * FROM users WHERE id = ?", (user_id,)))}
+        return {"user": _user_public(self.db.query_one("SELECT * FROM users WHERE id = ?", (user_id,))),
+                "assigned_id": username}
 
     def login(self, ctx, d):
         username = str(d.get("username", "")).strip()
         password = str(d.get("password", ""))
         row = self.db.query_one("SELECT * FROM users WHERE username = ?", (username,))
         if not row or not verify_password(password, row["password_salt"], row["password_hash"]):
-            raise ApiError("AUTH_FAILED", "用户名或密码不正确")
+            raise ApiError("AUTH_FAILED", "数字 ID 或密码不正确")
         token = secrets.token_hex(24)
         # 会话 7 天过期；顺手清理已过期的旧令牌
         self.db.execute("DELETE FROM sessions WHERE expires_at IS NOT NULL AND expires_at <= datetime('now','localtime')")

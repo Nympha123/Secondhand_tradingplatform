@@ -47,7 +47,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await sleep(1500);
     await shot('mobile_login.png');
 
-    await evaluate("document.getElementById('luser').value='alice';document.getElementById('lpass').value='123456';document.getElementById('doLogin').click();1");
+    await evaluate("document.getElementById('luser').value='100001';document.getElementById('lpass').value='123456';document.getElementById('doLogin').click();1");
     const ok = await waitFor("!!document.getElementById('grid') && document.querySelectorAll('#grid .pcard').length>0", 15000);
     console.log('home loaded:', ok, (await evaluate("document.getElementById('view').innerText.slice(0,80)")).replace(/\n/g, ' | '));
     await sleep(800); await shot('mobile_home.png');

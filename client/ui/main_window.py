@@ -356,8 +356,6 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(
                 f"已连接 {self.client.host}:{self.client.port} · "
                 f"AI {'已启用' if ai_ready else '本地兜底'}")
-            self.profile.ai_status.setText(
-                "AI 接口：已配置" if ai_ready else "AI 接口：未配置 Key，使用本地兜底")
 
         self.tasks.run(lambda: self.client.call("meta.info"), ok,
                        lambda c, m: self.statusBar().showMessage(m))

@@ -80,13 +80,13 @@ def main():
     login = LoginWindow()
     login.host_input.setText("127.0.0.1")
     login.port_input.setText(str(PORT))
-    login.login_user.setText("bob")
+    login.login_user.setText("100002")
     login.login_pass.setText("123456")
     login.logged_in.connect(on_login)
     login.show()
     login.do_login()
     check("异步登录成功", wait_until(app, lambda: "client" in holder), login.error.text())
-    check("登录后拿到用户", holder.get("client") and holder["client"].user["username"] == "bob")
+    check("登录后拿到用户", holder.get("client") and holder["client"].user["username"] == "100002")
     login.close()
 
     client = holder["client"]
@@ -142,7 +142,7 @@ def main():
 
     buyer = Client("127.0.0.1", PORT, timeout=5)
     buyer.connect()
-    buyer.token = buyer.call("auth.login", username="alice", password="123456")["token"]
+    buyer.token = buyer.call("auth.login", username="100001", password="123456")["token"]
     buyer_detail = DetailDialog(buyer, new_id, win)
     buyer_detail.show()
     check("买家可以打开详情", wait_until(app, lambda: buyer_detail.title_label.text() != "加载中…"))
@@ -173,7 +173,7 @@ def main():
 
     admin_client = Client("127.0.0.1", PORT, timeout=5)
     admin_client.connect()
-    admin_client.token = admin_client.call("auth.login", username="alice", password="123456")["token"]
+    admin_client.token = admin_client.call("auth.login", username="100001", password="123456")["token"]
     admin_client.user = admin_client.call("auth.me")["user"]
     admin_page = SettingsPage(admin_client)
     admin_page.reload()

@@ -77,7 +77,7 @@ def main():
 
     client = Client("127.0.0.1", PORT, timeout=10)
     client.connect()
-    data = client.call("auth.login", username="alice", password="123456")
+    data = client.call("auth.login", username="100001", password="123456")
     client.token = data["token"]
     client.user = data["user"]
     win = MainWindow(client)
@@ -145,7 +145,7 @@ def main():
     print("\n[4] 未读消息与消息中心")
     bob = Client("127.0.0.1", PORT, timeout=10)
     bob.connect()
-    bob.token = bob.call("auth.login", username="bob", password="123456")["token"]
+    bob.token = bob.call("auth.login", username="100002", password="123456")["token"]
     bob.call("message.send", product_id=pid, content="老板，这台灯还在吗？可以小刀吗？")
     check("未读计数变为 1", wait_until(lambda: client.call("message.unread")["count"] == 1, 5))
     win._refresh_unread()

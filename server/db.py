@@ -109,6 +109,18 @@ class Database:
             conn.execute("ALTER TABLE messages ADD COLUMN is_read INTEGER NOT NULL DEFAULT 0")
         if not has_column("sessions", "expires_at"):
             conn.execute("ALTER TABLE sessions ADD COLUMN expires_at TEXT")
+        # 老库迁移：用户名统一成系统分配的数字 ID（从 100001 起，按原 id 顺序）
+        rows = conn.execute("SELECT id, username FROM users ORDER BY id").fetchall()
+        numeric = {str(r[1]) for r in rows if str(r[1]).isdigit()}
+        candidate = max([100000] + [int(v) for v in numeric]) + 1
+        for r in rows:
+            if str(r[1]).isdigit():
+                continue
+            while str(candidate) in numeric:
+                candidate += 1
+            conn.execute("UPDATE users SET username = ? WHERE id = ?", (str(candidate), r[0]))
+            numeric.add(str(candidate))
+            candidate += 1
         conn.commit()
 
     def _init_fts(self, conn):

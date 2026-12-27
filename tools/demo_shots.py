@@ -51,7 +51,7 @@ def main():
 
     client = Client("127.0.0.1", 8888, timeout=30)
     client.connect()
-    data = client.call("auth.login", username="alice", password="123456")
+    data = client.call("auth.login", username="100001", password="123456")
     client.token = data["token"]
     client.user = data["user"]
 

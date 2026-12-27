@@ -14,10 +14,12 @@ if LIBS.is_dir() and str(LIBS) not in sys.path:
 from PyQt6.QtGui import QFont, QIcon  # noqa: E402
 from PyQt6.QtWidgets import QApplication  # noqa: E402
 
-from client.ui.visual import Arrival, reduced, brand_mark
+from client.ui.visual import Arrival, reduced
 from client.ui import theme  # noqa: E402
 from client.ui.login import LoginWindow  # noqa: E402
 from client.ui.main_window import MainWindow  # noqa: E402
+
+APP_ICON = ROOT / "client" / "ui" / "app_icon.png"
 
 
 def main():
@@ -27,7 +29,7 @@ def main():
     app.setFont(QFont("Microsoft YaHei UI", 10))
     app.setStyleSheet(theme.QSS)
 
-    app.setWindowIcon(QIcon(brand_mark()))
+    app.setWindowIcon(QIcon(str(APP_ICON)))
     login = LoginWindow()
     windows = {}
 

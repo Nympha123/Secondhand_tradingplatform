@@ -82,14 +82,23 @@ def run_checks(db):
     c.connect()
 
     print("\n[1] 账号")
-    user = f"tester{int(__import__('time').time()) % 100000}"
-    data = c.call("auth.register", username=user, password="abc123", nickname="测试同学")
-    check("注册成功", data["user"]["username"] == user)
+    data = c.call("auth.register", password="abc123", nickname="测试同学")
+    user = data["user"]["username"]
+    check("注册成功且用户名是系统分配的数字 ID",
+          user.isdigit() and len(user) == 6 and int(user) > 100000, user)
+    check("注册响应带 assigned_id", data.get("assigned_id") == user)
     try:
-        c.call("auth.register", username=user, password="abc123", nickname="重复")
-        check("重复注册被拒绝", False)
+        second = c.call("auth.register", username="hacked", password="abc123", nickname="重复")
+        other_id = second["user"]["username"]
+        check("客户端传入 username 会被忽略", other_id.isdigit() and other_id != "hacked"
+              and other_id != user, other_id)
     except Exception as exc:
-        check("重复注册被拒绝", getattr(exc, "code", "") == "CONFLICT")
+        check("客户端传入 username 会被忽略", False, str(exc))
+    try:
+        c.call("auth.login", username="alice", password="123456")
+        check("旧字母用户名不能登录，必须数字 ID", False)
+    except Exception as exc:
+        check("旧字母用户名不能登录，必须数字 ID", getattr(exc, "code", "") == "AUTH_FAILED")
     try:
         c.call("auth.login", username=user, password="wrong")
         check("错误密码被拒绝", False)
@@ -132,7 +141,7 @@ def run_checks(db):
 
     other = Client("127.0.0.1", PORT, timeout=5)
     other.connect()
-    guest = other.call("auth.login", username="bob", password="123456")
+    guest = other.call("auth.login", username="100002", password="123456")
     other.token = guest["token"]
     sent = other.call("message.send", product_id=pid,
                       content="这个音箱还在吗？可以便宜一点吗")
@@ -169,7 +178,7 @@ def run_checks(db):
     print("\n[6] AI 设置（管理员配置 + 热加载）")
     admin = Client("127.0.0.1", PORT, timeout=5)
     admin.connect()
-    admin.token = admin.call("auth.login", username="alice", password="123456")["token"]
+    admin.token = admin.call("auth.login", username="100001", password="123456")["token"]
     view = admin.call("settings.get")["ai"]
     check("识别管理员", view["is_admin"] is True)
     check("默认没有 Key", view["has_key"] is False)

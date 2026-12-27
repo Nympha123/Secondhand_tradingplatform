@@ -1,7 +1,7 @@
 """登录 / 注册窗口。"""
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-                             QStackedWidget, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
+                             QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
 from client.net import Client
 from client.ui.tasks import TaskRunner
@@ -59,10 +59,6 @@ class LoginWindow(QWidget):
         self.welcome = welcome = QLabel("欢迎回来")
         welcome.setStyleSheet("font-size:23pt; font-weight:700; color:#181B1D;")
         outer.addWidget(welcome)
-        outer.addSpacing(8)
-        sub = QLabel("登录后即可发布商品、收藏好物、给卖家留言")
-        sub.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
-        outer.addWidget(sub)
         outer.addSpacing(18)
 
         self.error = QLabel("")
@@ -111,7 +107,7 @@ class LoginWindow(QWidget):
         layout.setSpacing(10)
 
         self.login_user = QLineEdit()
-        self.login_user.setPlaceholderText("用户名")
+        self.login_user.setPlaceholderText("数字 ID")
         self.login_user.setMinimumHeight(44)
         self.login_pass = QLineEdit()
         self.login_pass.setPlaceholderText("密码")
@@ -128,18 +124,13 @@ class LoginWindow(QWidget):
         layout.addWidget(self.login_pass)
         layout.addSpacing(6)
         layout.addWidget(self.login_btn)
-        self.guest_btn = QPushButton("游客先逛逛（仅浏览）")
+        self.guest_btn = QPushButton("游客")
         self.guest_btn.setProperty("role", "ghost")
         self.guest_btn.setMinimumHeight(36)
         self.guest_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.guest_btn.setToolTip("无需账号即可浏览商品、筛选、搜索和看详情；收藏/发布/留言需要登录")
         self.guest_btn.clicked.connect(self.do_guest)
         layout.addWidget(self.guest_btn)
-        layout.addSpacing(8)
-        hint = QLabel("演示账号：alice / bob / carol，密码均为 123456")
-        hint.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
-        hint.setWordWrap(True)
-        layout.addWidget(hint)
         layout.addStretch(1)
         return page
 
@@ -149,18 +140,16 @@ class LoginWindow(QWidget):
         layout.setContentsMargins(0, 4, 0, 0)
         layout.setSpacing(8)
 
-        self.reg_user = QLineEdit()
-        self.reg_user.setPlaceholderText("用户名（3~20 位字母/数字/下划线）")
         self.reg_nick = QLineEdit()
-        self.reg_nick.setPlaceholderText("昵称（同学怎么称呼你）")
+        self.reg_nick.setPlaceholderText("昵称")
         self.reg_pass = QLineEdit()
-        self.reg_pass.setPlaceholderText("密码（至少 6 位）")
+        self.reg_pass.setPlaceholderText("密码")
         self.reg_pass.setEchoMode(QLineEdit.EchoMode.Password)
         self.reg_pass2 = QLineEdit()
         self.reg_pass2.setPlaceholderText("确认密码")
         self.reg_pass2.setEchoMode(QLineEdit.EchoMode.Password)
         self.reg_pass2.returnPressed.connect(self.do_register)
-        for field in (self.reg_user, self.reg_nick, self.reg_pass, self.reg_pass2):
+        for field in (self.reg_nick, self.reg_pass, self.reg_pass2):
             field.setMinimumHeight(36)
             layout.addWidget(field)
 
@@ -214,7 +203,7 @@ class LoginWindow(QWidget):
         username = self.login_user.text().strip()
         password = self.login_pass.text()
         if not username or not password:
-            self.error.setText("请输入用户名和密码")
+            self.error.setText("请输入数字 ID 和密码")
             return
         try:
             self._server()
@@ -262,12 +251,12 @@ class LoginWindow(QWidget):
         self.guest_entered.emit(client)
 
     def do_register(self):
-        username = self.reg_user.text().strip()
-        nickname = self.reg_nick.text().strip() or username
+        """注册只需昵称 + 密码；数字 ID 由服务器自动分配并用于之后登录。"""
+        nickname = self.reg_nick.text().strip()
         password = self.reg_pass.text()
         confirm = self.reg_pass2.text()
-        if not username or not password:
-            self.error.setText("用户名和密码不能为空")
+        if not nickname or not password:
+            self.error.setText("请输入昵称和密码")
             return
         if password != confirm:
             self.error.setText("两次输入的密码不一致")
@@ -282,10 +271,12 @@ class LoginWindow(QWidget):
 
         def work():
             client = self._ensure_client()
-            client.call("auth.register", username=username, password=password, nickname=nickname)
-            data = client.call("auth.login", username=username, password=password)
+            created = client.call("auth.register", password=password, nickname=nickname)
+            assigned_id = created["user"]["username"]
+            data = client.call("auth.login", username=assigned_id, password=password)
             client.token = data["token"]
             client.user = data["user"]
+            client.assigned_id = assigned_id
             cfg = load_config()
             cfg["server"].update({"host": client.host, "port": client.port})
             save_config(cfg)
@@ -295,6 +286,11 @@ class LoginWindow(QWidget):
 
     def _on_login_ok(self, client):
         self._set_busy(False)
+        assigned_id = getattr(client, "assigned_id", "")
+        if assigned_id:
+            client.assigned_id = ""
+            self.login_user.setText(assigned_id)
+            QMessageBox.information(self, "注册成功", f"你的数字 ID：{assigned_id}")
         self.login_pass.clear()
         self.logged_in.emit(client)
 

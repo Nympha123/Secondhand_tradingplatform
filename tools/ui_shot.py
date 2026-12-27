@@ -44,7 +44,7 @@ def main():
     # 1. 登录页
     login = LoginWindow()
     login.show()
-    login.login_user.setText("alice")
+    login.login_user.setText("100001")
     login.login_pass.setText("123456")
     wait(400)
     login.grab().save(str(SHOTS / "01_login.png"))
@@ -52,7 +52,7 @@ def main():
     # 2. 主窗口
     client = Client("127.0.0.1", 8888, timeout=10)
     client.connect()
-    data = client.call("auth.login", username="alice", password="123456")
+    data = client.call("auth.login", username="100001", password="123456")
     client.token = data["token"]
     client.user = data["user"]
     login.close()

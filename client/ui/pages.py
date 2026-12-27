@@ -566,7 +566,7 @@ class ProfilePage(QWidget):
         self.old_pwd.setPlaceholderText("原密码")
         self.old_pwd.setEchoMode(QLineEdit.EchoMode.Password)
         self.new_pwd = QLineEdit()
-        self.new_pwd.setPlaceholderText("新密码（至少 6 位）")
+        self.new_pwd.setPlaceholderText("新密码")
         self.new_pwd.setEchoMode(QLineEdit.EchoMode.Password)
         self.new_pwd2 = QLineEdit()
         self.new_pwd2.setPlaceholderText("确认新密码")
@@ -582,31 +582,7 @@ class ProfilePage(QWidget):
         save.clicked.connect(self.change_password)
         pwd_layout.addWidget(save)
         pwd_layout.addStretch(1)
-        grid.addWidget(pwd_card, 0, 0)
-
-        about = QFrame()
-        about.setObjectName("Panel")
-        about_layout = QVBoxLayout(about)
-        about_layout.setContentsMargins(22, 18, 22, 18)
-        about_layout.setSpacing(8)
-        about_title = QLabel("关于本程序")
-        about_title.setObjectName("H2")
-        about_layout.addWidget(about_title)
-        from version import APP_VERSION
-        for line in ("校园易物 · 基于 AI 辅助的校园二手交易平台",
-                     "C/S 架构：Python + Socket + SQLite + PyQt6",
-                     f"客户端版本 v{APP_VERSION} · 网页端 / APK / EXE 同源功能",
-                     "AI 能力：商品描述生成、智能客服、语义搜索、情感分析",
-                     "软件技术课程设计 · 华中科技大学电子信息与通信学院"):
-            label = QLabel(line)
-            label.setWordWrap(True)
-            label.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
-            about_layout.addWidget(label)
-        about_layout.addStretch(1)
-        self.ai_status = QLabel("")
-        self.ai_status.setStyleSheet("color:#181B1D; font-size:10pt;")
-        about_layout.addWidget(self.ai_status)
-        grid.addWidget(about, 0, 1)
+        grid.addWidget(pwd_card, 0, 0, 1, 2)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
         root.addLayout(grid)
@@ -679,7 +655,6 @@ class ProfilePage(QWidget):
             holder = QWidget()
             holder.setLayout(box)
             self.stats_layout.addWidget(holder)
-        self.ai_status.setText("AI 接口：已配置" if ai_ready else "AI 接口：未配置 Key，使用本地兜底")
 
     def change_password(self):
         old, new, confirm = self.old_pwd.text(), self.new_pwd.text(), self.new_pwd2.text()

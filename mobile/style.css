@@ -207,7 +207,6 @@ body { background: #DDE1DB; }
 .price { font-family: "Bahnschrift", "Arial Narrow", "Microsoft YaHei UI", sans-serif; color: var(--text); }
 .pprice, .est-price { font-family: "Bahnschrift", "Arial Narrow", "Microsoft YaHei UI", sans-serif; color: var(--text); }
 .page-title { border-left: 6px solid var(--signal); padding-left: 9px; }
-.searchbar input:focus, input:focus, select:focus, textarea:focus { border-color: #1262A2; box-shadow: 0 0 0 1px #1262A2; }
 .est-box { background: #FFF9D6; border-color: #E5D36A; }
 .login-page .card, .login-page .brand-hero { border-radius: 4px; }
 .detail-cover { border-radius: 4px; }

@@ -86,7 +86,7 @@ def main():
 
     client = Client("127.0.0.1", PORT, timeout=10)
     client.connect()
-    d = client.call("auth.login", username="alice", password="123456")
+    d = client.call("auth.login", username="100001", password="123456")
     client.token = d["token"]
     client.user = d["user"]
     win = MainWindow(client)
@@ -127,7 +127,7 @@ def main():
 
     bob = Client("127.0.0.1", PORT, timeout=10)
     bob.connect()
-    bob.token = bob.call("auth.login", username="bob", password="123456")["token"]
+    bob.token = bob.call("auth.login", username="100002", password="123456")["token"]
     bob.call("message.send", product_id=created[0], content="耳机还在吗？可以小刀吗？")
     bob.call("message.send", product_id=created[1], content="台灯成色怎么样？")
     bob.close()
