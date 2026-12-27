@@ -43,3 +43,5 @@ mobile/releases/*.zip
 !mobile/releases/latest.json
 
 .incoming/
+
+cloudrun/seed_images/

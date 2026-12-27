@@ -5,7 +5,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
-foreach ($d in "server", "common", "mobile") {
+foreach ($d in "server", "common", "mobile", "seed_images") {
     if (Test-Path "cloudrun\$d") { Remove-Item "cloudrun\$d" -Recurse -Force }
     Copy-Item $d "cloudrun\$d" -Recurse
 }

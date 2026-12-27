@@ -1,7 +1,44 @@
 """首次运行时写入演示账号与商品，让界面一打开就有内容。"""
+import base64
+from pathlib import Path
+
 from server.db import hash_password
 
 DEMO_PASSWORD = "123456"
+SEED_IMAGES_DIR = Path(__file__).resolve().parent.parent / "seed_images"
+
+
+def _load_seed_images(index: int):
+    """读取 seed_images/NN.jpg 与 NN_thumb.jpg，返回 (完整图 base64, 缩略图 base64)。"""
+    full = SEED_IMAGES_DIR / f"{index:02d}.jpg"
+    thumb = SEED_IMAGES_DIR / f"{index:02d}_thumb.jpg"
+    if not full.is_file() or not thumb.is_file():
+        return None
+    return (base64.b64encode(full.read_bytes()).decode("ascii"),
+            base64.b64encode(thumb.read_bytes()).decode("ascii"))
+
+
+def _attach_image(db, product_id: int, index: int) -> bool:
+    pair = _load_seed_images(index)
+    if not pair:
+        return False
+    db.execute("INSERT OR IGNORE INTO product_images(product_id, mime, data, thumb) "
+               "VALUES(?,?,?,?)", (product_id, "image/jpeg", pair[0], pair[1]))
+    return True
+
+
+def ensure_demo_images(db) -> int:
+    """给已有数据库里的演示商品补上实物图；已有图片（含用户上传）不覆盖。"""
+    added = 0
+    for i, (_, title, *_rest) in enumerate(DEMO_PRODUCTS):
+        row = db.query_one("SELECT id FROM products WHERE title = ?", (title,))
+        if not row:
+            continue
+        if db.query_one("SELECT 1 FROM product_images WHERE product_id = ?", (row["id"],)):
+            continue
+        if _attach_image(db, row["id"], i + 1):
+            added += 1
+    return added
 
 DEMO_USERS = [
     ("alice", "林小满", 0),
@@ -59,9 +96,10 @@ def seed_if_empty(db, ai):
             (username, salt, digest, nickname))
     users = {row["username"]: row["id"] for row in db.query("SELECT id, username FROM users")}
     for i, (owner, title, category, condition, price, desc, tags) in enumerate(DEMO_PRODUCTS):
-        db.execute(
+        pid = db.execute(
             "INSERT INTO products(seller_id, title, description, price, category, condition, tags, "
             "views, created_at) VALUES(?,?,?,?,?,?,?,?, datetime('now', 'localtime', ?))",
             (users[owner], title, desc, price, category, condition, tags,
              18 + i * 7, f"-{i * 5 + 1} hours"))
+        _attach_image(db, pid, i + 1)
     return True

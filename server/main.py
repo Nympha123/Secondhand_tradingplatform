@@ -15,7 +15,7 @@ from server.ai import AIClient  # noqa: E402
 from server.db import Database  # noqa: E402
 from server.http_api import HttpApi  # noqa: E402
 from server.net import TradeServer  # noqa: E402
-from server.seed import seed_if_empty  # noqa: E402
+from server.seed import ensure_demo_images, seed_if_empty  # noqa: E402
 from server.service import Service  # noqa: E402
 from server.settings import SettingsStore  # noqa: E402
 
@@ -48,6 +48,12 @@ def main():
     ai = AIClient({"ai": ai_cfg})
     if seed_if_empty(db, ai):
         print("初始化演示数据：3 个账号 / 12 件商品（密码均为 123456）")
+    try:
+        added_images = ensure_demo_images(db)
+        if added_images:
+            print(f"已给 {added_images} 件演示商品补上实物图")
+    except Exception as exc:  # 图片缺失不应阻止服务器启动
+        print(f"演示图片补充失败（忽略）：{exc}")
 
     service = Service(db, ai, store)
 
