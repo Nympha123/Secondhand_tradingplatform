@@ -8,20 +8,7 @@ from client.ui.tasks import TaskRunner
 from client.ui.theme import ACCENT, MUTED, repolish
 from config import load_config, save_config
 
-BRAND_QSS = """
-#BrandPanel {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-                stop:0 #4F46E5, stop:0.55 #5B4BE8, stop:1 #7C3AED);
-    border-top-left-radius: 12px; border-bottom-left-radius: 12px;
-}
-#BrandTitle { color: #FFFFFF; font-size: 26pt; font-weight: 700; }
-#BrandSub   { color: rgba(255,255,255,0.82); font-size: 10.5pt; }
-#BrandItem  { color: rgba(255,255,255,0.94); font-size: 10pt; }
-#BrandDot   { color: rgba(255,255,255,0.55); font-size: 14pt; }
-#LoginForm {
-    background: #FFFFFF; border-top-right-radius: 12px; border-bottom-right-radius: 12px;
-}
-"""
+from client.ui.visual import ActionButton, CampusPanel
 
 
 class LoginWindow(QWidget):
@@ -31,74 +18,28 @@ class LoginWindow(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("校园易物 · 登录")
-        self.setFixedSize(920, 566)
+        self.setFixedSize(1010, 640)
         self.client = None
         self.tasks = TaskRunner(self)
 
         root = QHBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
-        root.addWidget(self._build_brand())
+        root.addWidget(CampusPanel())
         root.addWidget(self._build_form(), 1)
-        self.setStyleSheet(BRAND_QSS)
+
 
         cfg = load_config()
+        self.login_user.setFocus()
         self.host_input.setText(str(cfg["server"].get("host", "127.0.0.1")))
         self.port_input.setText(str(cfg["server"].get("port", 8888)))
-
-    # ------------------------------------------------------------------ 品牌区
-    def _build_brand(self) -> QWidget:
-        panel = QFrame()
-        panel.setObjectName("BrandPanel")
-        panel.setFixedWidth(392)
-        layout = QVBoxLayout(panel)
-        layout.setContentsMargins(44, 48, 44, 40)
-        layout.setSpacing(10)
-
-        logo = QLabel("易")
-        logo.setFixedSize(56, 56)
-        logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        logo.setStyleSheet("background:rgba(255,255,255,0.18); color:#FFFFFF;"
-                           "border-radius:16px; font-size:24pt; font-weight:700;")
-        layout.addWidget(logo)
-        layout.addSpacing(18)
-
-        title = QLabel("校园易物")
-        title.setObjectName("BrandTitle")
-        layout.addWidget(title)
-
-        sub = QLabel("Campus Trade · 校园二手交易平台")
-        sub.setObjectName("BrandSub")
-        layout.addWidget(sub)
-        layout.addSpacing(20)
-
-        for text in ("图形界面 + C/S 架构，Socket 长连接",
-                     "SQLite 持久化，商品发布与检索",
-                     "AI 生成描述 · 智能客服 · 语义搜索",
-                     "收藏与站内留言，交易更省心"):
-            row = QHBoxLayout()
-            row.setSpacing(8)
-            dot = QLabel("—")
-            dot.setObjectName("BrandDot")
-            item = QLabel(text)
-            item.setObjectName("BrandItem")
-            row.addWidget(dot)
-            row.addWidget(item)
-            row.addStretch(1)
-            layout.addLayout(row)
-
-        layout.addStretch(1)
-        foot = QLabel("软件技术课程设计 · 2026")
-        foot.setObjectName("BrandSub")
-        layout.addWidget(foot)
-        return panel
 
     # ------------------------------------------------------------------ 表单区
     def _build_form(self) -> QWidget:
         wrap = QWidget()
         wrap.setObjectName("LoginForm")
         outer = QVBoxLayout(wrap)
-        outer.setContentsMargins(56, 40, 56, 32)
+        outer.setContentsMargins(46, 47, 46, 36)
         outer.setSpacing(0)
 
         tabs = QHBoxLayout()
@@ -108,27 +49,25 @@ class LoginWindow(QWidget):
         for btn in (self.tab_login, self.tab_register):
             btn.setCheckable(True)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.setStyleSheet(
-                "QPushButton { border:none; background:transparent; font-size:13pt;"
-                "padding:4px 2px 8px 2px; color:#8A90A6; }"
-                "QPushButton:checked { color:#1F2330; font-weight:700; }")
+            btn.setProperty("role", "tab")
             tabs.addWidget(btn)
         tabs.addStretch(1)
         self.tab_login.setChecked(True)
         outer.addLayout(tabs)
-        outer.addSpacing(10)
+        outer.addSpacing(29)
 
-        welcome = QLabel("欢迎回来")
-        welcome.setStyleSheet("font-size:19pt; font-weight:700; color:#1F2330;")
+        self.welcome = welcome = QLabel("欢迎回来")
+        welcome.setStyleSheet("font-size:23pt; font-weight:700; color:#181B1D;")
         outer.addWidget(welcome)
+        outer.addSpacing(8)
         sub = QLabel("登录后即可发布商品、收藏好物、给卖家留言")
-        sub.setStyleSheet(f"color:{MUTED}; font-size:9.5pt;")
+        sub.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         outer.addWidget(sub)
         outer.addSpacing(18)
 
         self.error = QLabel("")
         self.error.setWordWrap(True)
-        self.error.setStyleSheet("color:#D92D20; font-size:9pt; min-height:18px;")
+        self.error.setStyleSheet("color:#AA2630; font-size:10pt; min-height:18px;")
         outer.addWidget(self.error)
 
         self.stack = QStackedWidget()
@@ -140,22 +79,25 @@ class LoginWindow(QWidget):
         server_row = QHBoxLayout()
         server_row.setSpacing(6)
         label = QLabel("服务器")
-        label.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        label.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         self.host_input = QLineEdit("127.0.0.1")
+        self.host_input.setAccessibleName("服务器地址")
         self.host_input.setFixedWidth(120)
         self.host_input.setPlaceholderText("IP")
-        self.host_input.setStyleSheet("padding:5px 8px; font-size:9pt;")
+        self.host_input.setStyleSheet("padding:5px 8px; font-size:10pt;")
         colon = QLabel(":")
         colon.setStyleSheet(f"color:{MUTED};")
         self.port_input = QLineEdit("8888")
+        self.port_input.setAccessibleName("服务器端口")
         self.port_input.setFixedWidth(64)
         self.port_input.setPlaceholderText("端口")
-        self.port_input.setStyleSheet("padding:5px 8px; font-size:9pt;")
+        self.port_input.setStyleSheet("padding:5px 8px; font-size:10pt;")
         server_row.addWidget(label)
         server_row.addWidget(self.host_input)
         server_row.addWidget(colon)
         server_row.addWidget(self.port_input)
         server_row.addStretch(1)
+        server_row.addWidget(QLabel("课设 · 2026"))
         outer.addLayout(server_row)
 
         self.tab_login.clicked.connect(lambda: self._switch_tab(0))
@@ -170,16 +112,15 @@ class LoginWindow(QWidget):
 
         self.login_user = QLineEdit()
         self.login_user.setPlaceholderText("用户名")
-        self.login_user.setMinimumHeight(38)
+        self.login_user.setMinimumHeight(44)
         self.login_pass = QLineEdit()
         self.login_pass.setPlaceholderText("密码")
         self.login_pass.setEchoMode(QLineEdit.EchoMode.Password)
-        self.login_pass.setMinimumHeight(38)
+        self.login_pass.setMinimumHeight(44)
         self.login_pass.returnPressed.connect(self.do_login)
 
-        self.login_btn = QPushButton("登 录")
-        self.login_btn.setProperty("role", "primary")
-        self.login_btn.setMinimumHeight(40)
+        self.login_btn = ActionButton("登 录")
+        self.login_btn.setMinimumHeight(46)
         self.login_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.login_btn.clicked.connect(self.do_login)
 
@@ -196,7 +137,7 @@ class LoginWindow(QWidget):
         layout.addWidget(self.guest_btn)
         layout.addSpacing(8)
         hint = QLabel("演示账号：alice / bob / carol，密码均为 123456")
-        hint.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        hint.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         hint.setWordWrap(True)
         layout.addWidget(hint)
         layout.addStretch(1)
@@ -223,9 +164,8 @@ class LoginWindow(QWidget):
             field.setMinimumHeight(36)
             layout.addWidget(field)
 
-        self.reg_btn = QPushButton("注册并登录")
-        self.reg_btn.setProperty("role", "primary")
-        self.reg_btn.setMinimumHeight(40)
+        self.reg_btn = ActionButton("注册并登录")
+        self.reg_btn.setMinimumHeight(46)
         self.reg_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.reg_btn.clicked.connect(self.do_register)
         layout.addSpacing(2)
@@ -238,6 +178,7 @@ class LoginWindow(QWidget):
         self.tab_login.setChecked(index == 0)
         self.tab_register.setChecked(index == 1)
         self.stack.setCurrentIndex(index)
+        self.welcome.setText("创建账号" if index else "欢迎回来")
         self.error.clear()
         repolish(self.tab_login)
         repolish(self.tab_register)
@@ -360,4 +301,4 @@ class LoginWindow(QWidget):
     def _on_failed(self, code: str, message: str):
         self._set_busy(False)
         self.error.setText(message)
-        self.error.setStyleSheet("color:#D92D20; font-size:9pt; min-height:18px;")
+        self.error.setStyleSheet("color:#AA2630; font-size:10pt; min-height:18px;")

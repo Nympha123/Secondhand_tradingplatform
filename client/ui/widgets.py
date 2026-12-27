@@ -7,10 +7,11 @@ from PyQt6.QtWidgets import (QComboBox, QFrame, QGraphicsOpacityEffect, QGridLay
                              QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout,
                              QWidget)
 
+from client.ui.visual import symbol, button_icon, ART
 from client.ui.theme import CATEGORY_COLORS, CATEGORY_MARKS, MUTED, repolish
 
 CARD_W = 248
-CARD_H = 236
+CARD_H = 248
 GAP = 16
 
 
@@ -40,10 +41,10 @@ def crop_cover(pix: QPixmap, w: int, h: int) -> QPixmap:
 def status_chip(text: str) -> tuple:
     """状态徽章文案对应的 (背景, 前景色)。"""
     if text == "已预订":
-        return "#FFF4E5", "#B54708"
+        return "#FFF4E5", "#864006"
     if text == "已售出":
-        return "#F2F3F7", "#7A8194"
-    return "#EAFBF1", "#12B76A"
+        return "#E9EDE9", "#535B60"
+    return "#EAFBF1", "#12613C"
 
 
 class Combo(QComboBox):
@@ -53,7 +54,7 @@ class Combo(QComboBox):
         super().paintEvent(event)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(QColor("#8A90A6"), 1.4))
+        painter.setPen(QPen(QColor("#535B60"), 1.4))
         cx = self.width() - 15
         cy = self.height() // 2 - 1
         painter.drawLine(cx - 4, cy - 2, cx, cy + 2)
@@ -95,7 +96,7 @@ class CategoryMark(QLabel):
         bg, fg = CATEGORY_COLORS.get(category, CATEGORY_COLORS["其他"])
         self.setFixedSize(size, size)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.setText(CATEGORY_MARKS.get(category, "物"))
+        self.setPixmap(symbol(category, int(size * .46), MUTED))
         self.setStyleSheet(
             f"background:{bg}; color:{fg}; border-radius:{size // 4}px;"
             f"font-size:{int(size * 0.4)}px; font-weight:700;")
@@ -109,6 +110,8 @@ class ProductCard(QFrame):
         super().__init__(parent)
         self.product = product
         self.setObjectName("Card")
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAccessibleName(f"{product.get('title','')}，{fmt_price(product.get('price'))}，回车查看详情")
         self.setFixedSize(CARD_W, CARD_H)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
@@ -119,52 +122,63 @@ class ProductCard(QFrame):
         cover = QFrame()
         bg, _ = CATEGORY_COLORS.get(product.get("category", "其他"), CATEGORY_COLORS["其他"])
         cover.setObjectName("Cover")
-        cover.setFixedHeight(88)
-        cover.setStyleSheet(f"#Cover {{ background:{bg}; border-radius:10px; }}")
+        cover.setFixedHeight(98)
+        cover.setStyleSheet(f"#Cover {{ background:{bg}; border-radius:2px; }}")
         cover_layout = QVBoxLayout(cover)
         cover_layout.setContentsMargins(0, 0, 0, 0)
         thumb = decode_pixmap(product.get("thumb") or "")
         if thumb is not None:
             img_label = QLabel()
-            img_label.setFixedSize(CARD_W - 24, 88)
+            img_label.setFixedSize(CARD_W - 24, 98)
             img_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            img_label.setPixmap(crop_cover(thumb, CARD_W - 24, 88))
+            img_label.setPixmap(crop_cover(thumb, CARD_W - 24, 98))
             img_label.setStyleSheet("background:transparent;")
             cover_layout.addWidget(img_label)
         else:
-            mark = QLabel(CATEGORY_MARKS.get(product.get("category", "其他"), "物"))
+            category = product.get("category") or "其他"
+            mark = QLabel()
+            mark.setPixmap(symbol(category, 32, "#414C50"))
             mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            _, fg = CATEGORY_COLORS.get(product.get("category", "其他"), CATEGORY_COLORS["其他"])
-            mark.setStyleSheet(f"color:{fg}; font-size:30pt; font-weight:700; background:transparent;")
+            caption = QLabel(category)
+            caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            caption.setStyleSheet(f"font-size:10pt;color:{MUTED};")
+            cover_layout.setSpacing(4)
+            cover_layout.addStretch()
             cover_layout.addWidget(mark)
+            cover_layout.addWidget(caption)
+            cover_layout.addStretch()
 
         status_text = product.get("status_text", "")
         if status_text in ("已预订", "已售出"):
             sb, sf = status_chip(status_text)
             badge = QLabel(status_text)
             badge.setStyleSheet(
-                f"background:{sb}; color:{sf}; border-radius:8px; padding:2px 8px; font-size:8.5pt;")
+                f"background:{sb}; color:{sf}; border-radius:3px; padding:2px 8px; font-size:10pt;")
             badge.setParent(cover)
             badge.adjustSize()
             badge.move(8, 8)
             badge.raise_()
 
-        self.heart = QPushButton("♥")
+        self.heart = QPushButton()
         self.heart.setProperty("role", "heart")
         self.heart.setCheckable(True)
-        self.heart.setFixedSize(28, 28)
+        button_icon(self.heart, "我的收藏", 18)
+        self.heart.setAccessibleName("收藏或取消收藏 " + product.get("title",""))
+        self.heart.setFixedSize(32, 32)
         self.heart.setCursor(Qt.CursorShape.PointingHandCursor)
         self.heart.setChecked(bool(product.get("favorited")))
-        self.heart.setToolTip("收藏 / 取消收藏")
+        self.heart.toggled.connect(lambda on: self.heart.setToolTip("已收藏，点击取消" if on else "收藏"))
+        self.heart.setToolTip("已收藏，点击取消" if self.heart.isChecked() else "收藏")
         self.heart.clicked.connect(self._on_heart)
         self.heart.setParent(cover)
-        self.heart.move(CARD_W - 12 * 2 - 28 - 6, 6)
+        self.heart.move(CARD_W - 12 * 2 - 32 - 6, 6)
         self.heart.raise_()
         root.addWidget(cover)
 
         title = QLabel(product.get("title", ""))
+        title.setToolTip(title.text())
         title.setWordWrap(True)
-        title.setFixedHeight(40)
+        title.setFixedHeight(42)
         title.setStyleSheet("font-weight:600; font-size:10.5pt; background:transparent;")
         root.addWidget(title)
 
@@ -175,18 +189,19 @@ class ProductCard(QFrame):
         price_row.addWidget(price)
         price_row.addStretch(1)
         cond = QLabel(product.get("condition", ""))
-        cond.setStyleSheet(f"color:{MUTED}; font-size:9pt; background:transparent;")
+        cond.setStyleSheet(f"color:{MUTED}; font-size:10pt; background:transparent;")
         price_row.addWidget(cond)
         root.addLayout(price_row)
+        root.addWidget(hdivider())
 
         bottom = QHBoxLayout()
         bottom.setSpacing(4)
         seller = QLabel(product.get("seller_nickname", ""))
-        seller.setStyleSheet(f"color:{MUTED}; font-size:9pt; background:transparent;")
+        seller.setStyleSheet(f"color:{MUTED}; font-size:10pt; background:transparent;")
         bottom.addWidget(seller)
         bottom.addStretch(1)
         views = QLabel(f"{product.get('views', 0)} 浏览")
-        views.setStyleSheet(f"color:{MUTED}; font-size:9pt; background:transparent;")
+        views.setStyleSheet(f"color:{MUTED}; font-size:10pt; background:transparent;")
         bottom.addWidget(views)
         root.addLayout(bottom)
 
@@ -196,8 +211,15 @@ class ProductCard(QFrame):
     def set_favorited(self, value: bool):
         self.heart.blockSignals(True)
         self.heart.setChecked(value)
+        self.heart.setToolTip("已收藏，点击取消" if value else "收藏")
         self.heart.blockSignals(False)
         repolish(self.heart)
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.clicked.emit(int(self.product["id"]))
+        else:
+            super().keyPressEvent(event)
 
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -214,7 +236,9 @@ class ProductGrid(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._products = []
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self._grid = QGridLayout(self)
+        self._grid.setSizeConstraint(QGridLayout.SizeConstraint.SetNoConstraint)
         self._grid.setContentsMargins(0, 0, 0, 0)
         self._grid.setSpacing(GAP)
         self._grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
@@ -236,9 +260,12 @@ class ProductGrid(QWidget):
             if widget is not None:
                 widget.deleteLater()
         if not self._products:
+            self.setMinimumHeight(0)
             return
         cols = self._columns_for(max(self.width(), CARD_W))
         self._cols = cols
+        rows = (len(self._products) + cols - 1) // cols
+        self.setMinimumHeight(rows * (CARD_H + GAP) - GAP)
         for index, product in enumerate(self._products):
             card = ProductCard(product, self)
             card.clicked.connect(self.product_clicked)
@@ -252,20 +279,35 @@ class ProductGrid(QWidget):
             self._rebuild()
 
 
+def station_art():
+    art = QLabel()
+    pic = QPixmap(ART).copy(0, 395, 1020, 595).scaledToWidth(
+        560, Qt.TransformationMode.SmoothTransformation)
+    pic.setDevicePixelRatio(2)
+    art.setPixmap(pic)
+    art.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    return art
+
+
 class EmptyState(QWidget):
-    def __init__(self, title="这里还什么都没有", hint="换个分类或关键词试试", parent=None):
+    def __init__(self, title="这里还什么都没有", hint="换个分类或关键词试试", parent=None,
+                 *, art_factory=station_art):
         super().__init__(parent)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 24, 0, 24)
         layout.setSpacing(8)
         layout.addStretch(1)
+        if art_factory is not None:
+            layout.addWidget(art_factory())
+            layout.addSpacing(8)
         text = QLabel(title)
         text.setAlignment(Qt.AlignmentFlag.AlignCenter)
         text.setStyleSheet(f"color:{MUTED}; font-size:12pt; font-weight:600;")
         layout.addWidget(text)
         sub = QLabel(hint)
+        sub.setWordWrap(True)
         sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        sub.setStyleSheet("color:#A5AABB; font-size:9.5pt;")
+        sub.setStyleSheet("color:#535B60; font-size:10pt;")
         layout.addWidget(sub)
         layout.addStretch(1)
 
@@ -286,17 +328,17 @@ class ChatBubble(QWidget):
         box.setSpacing(3)
         if name and not mine:
             who = QLabel(name)
-            who.setStyleSheet("color:#7A8194; font-size:8.5pt; background:transparent;")
+            who.setStyleSheet("color:#535B60; font-size:10pt; background:transparent;")
             box.addWidget(who)
         body = QLabel(text)
         body.setWordWrap(True)
         body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        body.setStyleSheet("background:transparent; color:inherit;")
+        body.setStyleSheet("background:transparent; color:white;" if mine else "background:transparent; color:#181B1D;")
         box.addWidget(body)
         if meta:
             tail = QLabel(meta)
             tail.setStyleSheet(
-                f"color:{'rgba(255,255,255,0.75)' if mine else '#9AA0B4'}; font-size:8.5pt;"
+                f"color:{'rgba(255,255,255,0.75)' if mine else '#535B60'}; font-size:10pt;"
                 "background:transparent;")
             tail.setAlignment(Qt.AlignmentFlag.AlignRight)
             box.addWidget(tail)
@@ -321,6 +363,7 @@ class Toast(QLabel):
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self.hide)
         self._effect = QGraphicsOpacityEffect(self)
+        self._effect.setOpacity(1)
         self.setGraphicsEffect(self._effect)
         self.hide()
 

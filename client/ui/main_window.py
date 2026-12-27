@@ -13,6 +13,8 @@ from client.ui.pages import (FavoritesPage, HomePage, MessagesPage, MyProductsPa
                              ProfilePage, SettingsPage)
 from client.ui.tasks import TaskRunner
 from client.ui.theme import ACCENT, ACCENT_SOFT, MUTED, repolish
+from PyQt6.QtGui import QIcon
+from client.ui.visual import ActionButton, symbol, button_icon, brand_mark, PageSignal
 from client.ui.widgets import Toast, hdivider
 
 NAV_ITEMS = ["首页", "我的收藏", "我的发布", "我的消息", "个人中心", "设置"]
@@ -36,8 +38,9 @@ class MainWindow(QMainWindow):
         from version import APP_VERSION
         self._update_checked = False
         self.setWindowTitle(f"校园易物 · 校园二手交易平台 v{APP_VERSION}")
-        self.resize(1320, 860)
-        self.setMinimumSize(1120, 720)
+        space = self.screen().availableGeometry()
+        self.setMinimumSize(1000, 610)
+        self.resize(min(1320, space.width()-24), min(860, space.height()-56))
         self._build()
         self._load_meta()
         self._refresh_profile()
@@ -126,9 +129,10 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(20, 12, 20, 12)
         layout.setSpacing(12)
 
-        logo = QLabel("易")
+        logo = QLabel()
+        logo.setPixmap(brand_mark())
         logo.setObjectName("LogoBadge")
-        logo.setFixedSize(38, 38)
+        logo.setFixedSize(40, 40)
         logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(logo)
 
@@ -136,17 +140,19 @@ class MainWindow(QMainWindow):
         brand.setSpacing(0)
         name = QLabel("校园易物")
         name.setStyleSheet("font-size:12.5pt; font-weight:700;")
-        sub = QLabel("Campus Trade")
-        sub.setStyleSheet(f"color:{MUTED}; font-size:8pt;")
+        sub = QLabel("C A M P U S   T R A D E")
+        sub.setStyleSheet(f"color:{MUTED}; font-family:Bahnschrift;font-weight:600;font-size:10pt;")
         brand.addWidget(name)
         brand.addWidget(sub)
         layout.addLayout(brand)
         layout.addSpacing(24)
 
         self.search = QLineEdit()
+        self.search.setAccessibleName("搜索商品")
         self.search.setPlaceholderText("搜索教材、数码、生活用品…（回车搜索）")
         self.search.setFixedHeight(38)
-        self.search.setMinimumWidth(260)
+        self.search.setMinimumWidth(180)
+        self.search.addAction(QIcon(symbol("search")), QLineEdit.ActionPosition.LeadingPosition)
         self.search.returnPressed.connect(self.do_search)
         layout.addWidget(self.search, 1)
         layout.addSpacing(4)
@@ -157,6 +163,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(search_btn)
 
         ai_btn = QPushButton("AI 语义搜索")
+        button_icon(ai_btn,"ai")
         ai_btn.setFixedHeight(38)
         ai_btn.setProperty("role", "ghost")
         ai_btn.setToolTip("用一句话描述需求，例如：三百以内能听歌的降噪耳机")
@@ -165,9 +172,8 @@ class MainWindow(QMainWindow):
         layout.addWidget(ai_btn)
 
         layout.addSpacing(10)
-        publish = QPushButton("＋ 发布商品")
+        publish = ActionButton("＋ 发布商品")
         publish.setFixedHeight(38)
-        publish.setProperty("role", "primary")
         publish.setCursor(Qt.CursorShape.PointingHandCursor)
         publish.clicked.connect(self.open_publish)
         if self.is_guest:
@@ -176,12 +182,10 @@ class MainWindow(QMainWindow):
         layout.addWidget(publish)
 
         self.avatar_btn = QPushButton("?")
-        self.avatar_btn.setFixedSize(38, 38)
+        self.avatar_btn.setFixedSize(40, 40)
         self.avatar_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.avatar_btn.setStyleSheet(
-            "QPushButton { background:#EEF0FF; color:#4F46E5; border:none; border-radius:19px;"
-            "font-size:12pt; font-weight:700; }"
-            "QPushButton:hover { background:#E0E4FF; }")
+        self.avatar_btn.setProperty("role", "avatar")
+        self.avatar_btn.setAccessibleName("个人中心")
         self.avatar_btn.clicked.connect(lambda: self.switch_page(PAGE_PROFILE))
         layout.addWidget(self.avatar_btn)
         return header
@@ -201,9 +205,9 @@ class MainWindow(QMainWindow):
         who_layout.setContentsMargins(6, 0, 6, 8)
         who_layout.setSpacing(10)
         initial = QLabel(nickname[0])
-        initial.setFixedSize(38, 38)
+        initial.setFixedSize(40, 40)
         initial.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        initial.setStyleSheet("background:#EEF0FF; color:#4F46E5; border-radius:12px;"
+        initial.setStyleSheet("background:#ECEFEB; color:#181B1D; border-radius:12px;"
                               "font-weight:700; font-size:13pt;")
         who_layout.addWidget(initial)
         text = QVBoxLayout()
@@ -211,13 +215,14 @@ class MainWindow(QMainWindow):
         nick = QLabel(nickname)
         nick.setStyleSheet("font-weight:600; font-size:10pt;")
         handle = QLabel("未登录 · 仅浏览" if self.is_guest else "@" + str(user.get("username", "")))
-        handle.setStyleSheet(f"color:{MUTED}; font-size:8.5pt;")
+        handle.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         text.addWidget(nick)
         text.addWidget(handle)
         who_layout.addLayout(text)
         who_layout.addStretch(1)
         layout.addWidget(who)
-        layout.addSpacing(6)
+        layout.addWidget(hdivider())
+        layout.addSpacing(8)
 
         for index, label in enumerate(NAV_ITEMS):
             btn = QPushButton(f"    {label}")
@@ -225,8 +230,9 @@ class MainWindow(QMainWindow):
             btn.setProperty("active", index == 0)
             btn.setCheckable(True)
             btn.setChecked(index == 0)
+            button_icon(btn, label)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.setFixedHeight(40)
+            btn.setFixedHeight(44)
             btn.clicked.connect(lambda _, i=index: self.switch_page(i))
             layout.addWidget(btn)
             self.nav_buttons.append(btn)
@@ -242,6 +248,7 @@ class MainWindow(QMainWindow):
         ai.setProperty("role", "nav")
         ai.setFixedHeight(40)
         ai.setCursor(Qt.CursorShape.PointingHandCursor)
+        button_icon(ai, "AI 客服")
         ai.clicked.connect(self.open_assistant)
         layout.addWidget(ai)
 
@@ -256,6 +263,7 @@ class MainWindow(QMainWindow):
         logout.setProperty("role", "nav")
         logout.setFixedHeight(40)
         logout.setCursor(Qt.CursorShape.PointingHandCursor)
+        button_icon(logout, "退出登录")
         logout.clicked.connect(self.do_logout)
         layout.addWidget(logout)
         return sidebar
@@ -277,8 +285,11 @@ class MainWindow(QMainWindow):
         profile_scroll.setWidget(self.profile)
         profile_scroll.setObjectName("ProfileScroll")
         self.settings = SettingsPage(self.client)
+        settings_scroll = QScrollArea()
+        settings_scroll.setWidgetResizable(True)
+        settings_scroll.setWidget(self.settings)
         self.pages = [self.home, self.favorites, self.my_products, self.messages,
-                      profile_scroll, self.settings]
+                      profile_scroll, settings_scroll]
         for page in self.pages:
             self.stack.addWidget(page)
 
@@ -293,6 +304,7 @@ class MainWindow(QMainWindow):
         self.profile.show_all_requested.connect(lambda: self.switch_page(PAGE_MINE))
         self.settings.changed.connect(self._on_settings_changed)
 
+        self.signal_line = PageSignal(wrapper)
         layout.addWidget(self.stack)
         return wrapper
 
@@ -301,8 +313,11 @@ class MainWindow(QMainWindow):
         if self.is_guest and index != PAGE_HOME:
             self.toast.show_text("游客模式仅支持浏览商品，登录后可使用该功能")
             return
+        if index != self.stack.currentIndex():
+            self.signal_line.play()
         self.stack.setCurrentIndex(index)
         for i, btn in enumerate(self.nav_buttons):
+            btn.setChecked(i == index)
             btn.setProperty("active", i == index)
             repolish(btn)
         if index == PAGE_FAVORITES:

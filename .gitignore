@@ -41,3 +41,5 @@ mobile/releases/*.apk
 mobile/releases/*.exe
 mobile/releases/*.zip
 !mobile/releases/latest.json
+
+.incoming/

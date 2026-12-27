@@ -6,7 +6,8 @@ from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QFrame, QGridLayout, QHBox
 
 from client.ui.tasks import TaskRunner
 from client.ui.theme import ACCENT, DANGER, MUTED, SUCCESS
-from client.ui.widgets import Combo, EmptyState, ProductGrid, fmt_price, hdivider, short_time
+from client.ui.visual import ActionButton, SectionTitle, button_icon, FavoriteOrbit
+from client.ui.widgets import Combo, EmptyState, ProductGrid, fmt_price, hdivider, short_time, station_art
 
 
 class ResultArea(QWidget):
@@ -28,23 +29,27 @@ class ResultArea(QWidget):
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setWidget(self.grid)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.stack.addWidget(self.scroll)
 
-        self.empty = EmptyState()
+        self.empty = EmptyState(art_factory=None)
         self.stack.addWidget(self.empty)
 
         self.loading = QLabel("正在加载…")
+        self.loading.setStyleSheet("font-weight:600; color:#434B4F;")
         self.loading.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.loading.setStyleSheet(f"color:{MUTED}; padding:60px;")
+
         self.stack.addWidget(self.loading)
 
     def show_loading(self):
         self.stack.setCurrentWidget(self.loading)
 
-    def show_items(self, items, empty_title="这里还什么都没有", hint="换个分类或关键词试试"):
+    def show_items(self, items, empty_title="这里还什么都没有", hint="换个分类或关键词试试",
+                   *, empty_art=station_art):
         if not items:
+            self.stack.removeWidget(self.empty)
             self.empty.deleteLater()
-            self.empty = EmptyState(empty_title, hint)
+            self.empty = EmptyState(empty_title, hint, art_factory=empty_art)
             self.stack.addWidget(self.empty)
             self.stack.setCurrentWidget(self.empty)
             self.grid.set_products([])
@@ -77,11 +82,11 @@ class HomePage(QWidget):
         root.setSpacing(14)
 
         head = QHBoxLayout()
-        self.title = QLabel("校园好物")
-        self.title.setObjectName("H1")
+        self.title = SectionTitle("校园好物")
         head.addWidget(self.title)
         self.subtitle = QLabel("")
         self.subtitle.setObjectName("Muted")
+        self.subtitle.setWordWrap(True)
         head.addSpacing(8)
         head.addWidget(self.subtitle)
         head.addStretch(1)
@@ -94,6 +99,7 @@ class HomePage(QWidget):
         self.sort_box.currentIndexChanged.connect(self._on_sort)
         head.addWidget(self.sort_box)
         refresh = QPushButton("刷新")
+        button_icon(refresh, "刷新", 16)
         refresh.setProperty("role", "ghost")
         refresh.setCursor(Qt.CursorShape.PointingHandCursor)
         refresh.clicked.connect(self.reload)
@@ -120,7 +126,7 @@ class HomePage(QWidget):
         filter_row = QHBoxLayout()
         filter_row.setSpacing(8)
         cond_label = QLabel("成色")
-        cond_label.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        cond_label.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         filter_row.addWidget(cond_label)
         self.cond_filter = Combo()
         self.cond_filter.addItem("全部")
@@ -128,7 +134,7 @@ class HomePage(QWidget):
         self.cond_filter.setFixedWidth(110)
         filter_row.addWidget(self.cond_filter)
         price_label = QLabel("价格")
-        price_label.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        price_label.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         filter_row.addWidget(price_label)
         self.min_price_input = QLineEdit()
         self.min_price_input.setPlaceholderText("最低")
@@ -295,8 +301,7 @@ class FavoritesPage(QWidget):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(14)
         head = QHBoxLayout()
-        title = QLabel("我的收藏")
-        title.setObjectName("H1")
+        title = SectionTitle("我的收藏")
         head.addWidget(title)
         self.count = QLabel("")
         self.count.setObjectName("Muted")
@@ -317,10 +322,11 @@ class FavoritesPage(QWidget):
     def _on_list(self, data):
         items = data.get("items") or []
         self.count.setText(f"{len(items)} 件")
-        self.result.show_items(items, "还没有收藏任何商品", "在商品卡片上点 ♥ 就能收藏")
+        self.result.show_items(items, "还没有收藏任何商品", "点击商品卡片右上角的爱心即可收藏",
+                               empty_art=FavoriteOrbit)
 
     def _on_error(self, code, message):
-        self.result.show_items([], "加载失败", message)
+        self.result.show_items([], "加载失败", message, empty_art=None)
 
 
 class MyProductsPage(QWidget):
@@ -336,8 +342,7 @@ class MyProductsPage(QWidget):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(14)
         head = QHBoxLayout()
-        title = QLabel("我的发布")
-        title.setObjectName("H1")
+        title = SectionTitle("我的发布")
         head.addWidget(title)
         self.count = QLabel("")
         self.count.setObjectName("Muted")
@@ -352,8 +357,7 @@ class MyProductsPage(QWidget):
         self.status_filter.setFixedWidth(110)
         self.status_filter.currentIndexChanged.connect(lambda _i: self._render())
         head.addWidget(self.status_filter)
-        publish = QPushButton("＋ 发布新商品")
-        publish.setProperty("role", "primary")
+        publish = ActionButton("＋ 发布新商品")
         publish.setCursor(Qt.CursorShape.PointingHandCursor)
         publish.clicked.connect(self.publish_requested)
         head.addWidget(publish)
@@ -374,8 +378,9 @@ class MyProductsPage(QWidget):
         self.empty.hide()
 
     def reload(self):
+        self.count.setText("正在加载…")
         self.tasks.run(lambda: self.client.call("product.mine"),
-                       self._on_list, lambda c, m: None)
+                       self._on_list, lambda c, m: self.count.setText("加载失败 · " + m))
 
     def _on_list(self, data):
         self._all_items = data.get("items") or []
@@ -407,11 +412,11 @@ class MyProductsPage(QWidget):
 
         status = product.get("status_text") or {"on_sale": "在售", "reserved": "已预订",
                                                  "sold": "已售出"}.get(product.get("status"), "已下架")
-        sb, sf = {"在售": ("#EAFBF1", "#12B76A"), "已预订": ("#FFF4E5", "#B54708"),
-                  "已售出": ("#F2F3F7", "#7A8194")}.get(status, ("#F2F3F7", "#7A8194"))
+        sb, sf = {"在售": ("#EAFBF1", "#12613C"), "已预订": ("#FFF4E5", "#864006"),
+                  "已售出": ("#E9EDE9", "#535B60")}.get(status, ("#E9EDE9", "#535B60"))
         chip = QLabel(status)
-        chip.setStyleSheet(f"background:{sb}; color:{sf}; border-radius:9px;"
-                           "padding:2px 9px; font-size:8.5pt;")
+        chip.setStyleSheet(f"background:{sb}; color:{sf}; border-radius:3px;"
+                           "padding:2px 9px; font-size:10pt;")
         layout.addWidget(chip)
 
         price = QLabel(fmt_price(product.get("price")))
@@ -421,7 +426,7 @@ class MyProductsPage(QWidget):
         layout.addWidget(price)
 
         meta = QLabel(f"{product.get('views', 0)} 浏览 · {short_time(product.get('created_at', ''))}")
-        meta.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        meta.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         meta.setFixedWidth(170)
         layout.addWidget(meta)
 
@@ -459,6 +464,9 @@ class RecentRow(QWidget):
     def __init__(self, product, parent=None):
         super().__init__(parent)
         self.product_id = int(product.get("id", 0))
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setProperty("openable", True)
+        self.setAccessibleName(product.get("title",""))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 4, 0, 4)
@@ -473,16 +481,22 @@ class RecentRow(QWidget):
         price.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         layout.addWidget(price)
         meta = QLabel(f"{product.get('views', 0)} 浏览 · {short_time(product.get('created_at', ''))}")
-        meta.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        meta.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         meta.setFixedWidth(170)
         layout.addWidget(meta)
         on_sale = product.get("status") == "on_sale"
         chip = QLabel("在售" if on_sale else "已下架")
         chip.setStyleSheet(
-            "background:#EAFBF1; color:#12B76A; border-radius:9px; padding:2px 9px; font-size:8.5pt;"
+            "background:#EAFBF1; color:#12613C; border-radius:3px; padding:2px 9px; font-size:10pt;"
             if on_sale else
-            "background:#F2F3F7; color:#7A8194; border-radius:9px; padding:2px 9px; font-size:8.5pt;")
+            "background:#E9EDE9; color:#535B60; border-radius:3px; padding:2px 9px; font-size:10pt;")
         layout.addWidget(chip)
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.clicked.emit(self.product_id)
+        else:
+            super().keyPressEvent(event)
 
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -504,8 +518,7 @@ class ProfilePage(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(14)
-        title = QLabel("个人中心")
-        title.setObjectName("H1")
+        title = SectionTitle("个人中心")
         root.addWidget(title)
 
         card = QFrame()
@@ -517,7 +530,7 @@ class ProfilePage(QWidget):
         self.avatar = QLabel("?")
         self.avatar.setFixedSize(72, 72)
         self.avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.avatar.setStyleSheet("background:#4F46E5; color:#FFFFFF; border-radius:20px;"
+        self.avatar.setStyleSheet("background:#181B1D; color:#FFFFFF; border-radius:20px;"
                                   "font-size:24pt; font-weight:700;")
         card_layout.addWidget(self.avatar)
 
@@ -526,7 +539,7 @@ class ProfilePage(QWidget):
         self.nickname = QLabel("—")
         self.nickname.setStyleSheet("font-size:15pt; font-weight:700;")
         self.username = QLabel("")
-        self.username.setStyleSheet(f"color:{MUTED}; font-size:9.5pt;")
+        self.username.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         info.addWidget(self.nickname)
         info.addWidget(self.username)
         card_layout.addLayout(info)
@@ -562,10 +575,9 @@ class ProfilePage(QWidget):
             f.setMinimumHeight(36)
             pwd_layout.addWidget(f)
         self.pwd_msg = QLabel("")
-        self.pwd_msg.setStyleSheet("font-size:9pt; color:#7A8194;")
+        self.pwd_msg.setStyleSheet("font-size:10pt; color:#535B60;")
         pwd_layout.addWidget(self.pwd_msg)
-        save = QPushButton("保存修改")
-        save.setProperty("role", "primary")
+        save = ActionButton("保存修改")
         save.setCursor(Qt.CursorShape.PointingHandCursor)
         save.clicked.connect(self.change_password)
         pwd_layout.addWidget(save)
@@ -588,11 +600,11 @@ class ProfilePage(QWidget):
                      "软件技术课程设计 · 华中科技大学电子信息与通信学院"):
             label = QLabel(line)
             label.setWordWrap(True)
-            label.setStyleSheet(f"color:{MUTED}; font-size:9.5pt;")
+            label.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
             about_layout.addWidget(label)
         about_layout.addStretch(1)
         self.ai_status = QLabel("")
-        self.ai_status.setStyleSheet("color:#4F46E5; font-size:9pt;")
+        self.ai_status.setStyleSheet("color:#181B1D; font-size:10pt;")
         about_layout.addWidget(self.ai_status)
         grid.addWidget(about, 0, 1)
         grid.setColumnStretch(0, 1)
@@ -631,7 +643,7 @@ class ProfilePage(QWidget):
         senti_head.addWidget(senti_title)
         senti_head.addStretch(1)
         senti_hint = QLabel("买家给你的留言 · 正面 / 中性 / 负面")
-        senti_hint.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        senti_hint.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         senti_head.addWidget(senti_hint)
         senti_layout.addLayout(senti_head)
         self.senti_bars = QVBoxLayout()
@@ -660,7 +672,7 @@ class ProfilePage(QWidget):
             num.setStyleSheet("font-size:18pt; font-weight:700;")
             num.setAlignment(Qt.AlignmentFlag.AlignCenter)
             cap = QLabel(label)
-            cap.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+            cap.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
             cap.setAlignment(Qt.AlignmentFlag.AlignCenter)
             box.addWidget(num)
             box.addWidget(cap)
@@ -703,7 +715,7 @@ class ProfilePage(QWidget):
                 item.widget().deleteLater()
         if not items:
             empty = QLabel("还没有发布商品，点右上角「＋ 发布商品」试试")
-            empty.setStyleSheet(f"color:{MUTED}; font-size:9.5pt; padding:8px 0;")
+            empty.setStyleSheet(f"color:{MUTED}; font-size:10pt; padding:8px 0;")
             self.recent_layout.addWidget(empty)
             return
         for product in items:
@@ -725,16 +737,16 @@ class ProfilePage(QWidget):
                 item.widget().deleteLater()
         if not total:
             hint = QLabel("还没有收到买家留言；有人咨询后这里会显示正 / 中 / 负占比。")
-            hint.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+            hint.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
             self.senti_bars.addWidget(hint)
             return
-        for label, color in (("正面", "#12B76A"), ("中性", "#F79009"), ("负面", "#D92D20")):
+        for label, color in (("正面", "#12613C"), ("中性", "#864006"), ("负面", "#AA2630")):
             n = int(counts.get(label, 0))
             row = QHBoxLayout()
             row.setSpacing(8)
             name = QLabel(label)
             name.setFixedWidth(30)
-            name.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+            name.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
             row.addWidget(name)
             bar = QProgressBar()
             bar.setRange(0, total)
@@ -742,14 +754,14 @@ class ProfilePage(QWidget):
             bar.setTextVisible(False)
             bar.setFixedHeight(10)
             bar.setStyleSheet(
-                f"QProgressBar {{ background:#F2F3F7; border:none; border-radius:5px; }} "
+                f"QProgressBar {{ background:#E9EDE9; border:none; border-radius:5px; }} "
                 f"QProgressBar::chunk {{ background:{color}; border-radius:5px; }}")
             row.addWidget(bar, 1)
             pct = round(n * 100 / total) if total else 0
             cnt = QLabel(f"{n} 条 · {pct}%")
             cnt.setFixedWidth(80)
             cnt.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            cnt.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+            cnt.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
             row.addWidget(cnt)
             holder = QWidget()
             holder.setLayout(row)
@@ -762,7 +774,15 @@ class _ClickFrame(QFrame):
     def __init__(self, pid, parent=None):
         super().__init__(parent)
         self._pid = int(pid)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setProperty("openable", True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.clicked.emit(self._pid)
+        else:
+            super().keyPressEvent(event)
 
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -784,8 +804,7 @@ class MessagesPage(QWidget):
         root.setSpacing(14)
 
         head = QHBoxLayout()
-        title = QLabel("我的消息")
-        title.setObjectName("H1")
+        title = SectionTitle("我的消息")
         head.addWidget(title)
         self.count = QLabel("")
         self.count.setObjectName("Muted")
@@ -793,6 +812,7 @@ class MessagesPage(QWidget):
         head.addWidget(self.count)
         head.addStretch(1)
         refresh = QPushButton("刷新")
+        button_icon(refresh, "刷新", 16)
         refresh.setProperty("role", "ghost")
         refresh.setCursor(Qt.CursorShape.PointingHandCursor)
         refresh.clicked.connect(self.reload)
@@ -814,8 +834,9 @@ class MessagesPage(QWidget):
         self.empty.hide()
 
     def reload(self):
+        self.count.setText("正在加载…")
         self.tasks.run(lambda: self.client.call("message.inbox"),
-                       self._on_list, lambda c, m: None)
+                       self._on_list, lambda c, m: self.count.setText("加载失败 · " + m))
 
     def _on_list(self, data):
         items = data.get("items") or []
@@ -832,6 +853,7 @@ class MessagesPage(QWidget):
 
     def _row(self, conv: dict) -> QWidget:
         row = _ClickFrame(conv.get("product_id", 0))
+        row.setAccessibleName(conv.get("title") or "会话")
         row.setObjectName("Panel")
         row.clicked.connect(self.product_clicked.emit)
         layout = QHBoxLayout(row)
@@ -847,24 +869,24 @@ class MessagesPage(QWidget):
             last = last[:34] + "…"
         prefix = "我：" if conv.get("last_is_mine") else f"{conv.get('last_from', '')}："
         snip = QLabel(prefix + last)
-        snip.setStyleSheet(f"color:{MUTED}; font-size:9.5pt;")
+        snip.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         snip.setFixedWidth(330)
         layout.addWidget(snip)
 
         time = QLabel(short_time(conv.get("last_time", "")))
-        time.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        time.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         time.setFixedWidth(100)
         layout.addWidget(time)
 
         if conv.get("unread"):
             badge = QLabel(f"{conv['unread']} 未读")
-            badge.setStyleSheet("background:#F2453D; color:white; border-radius:9px;"
-                                "padding:2px 8px; font-size:8.5pt;")
+            badge.setStyleSheet("background:#AA2630; color:white; border-radius:3px;"
+                                "padding:2px 8px; font-size:10pt;")
             layout.addWidget(badge)
         else:
             badge = QLabel("已读")
-            badge.setStyleSheet("background:#F2F3F7; color:#7A8194; border-radius:9px;"
-                                "padding:2px 8px; font-size:8.5pt;")
+            badge.setStyleSheet("background:#E9EDE9; color:#535B60; border-radius:3px;"
+                                "padding:2px 8px; font-size:10pt;")
             layout.addWidget(badge)
 
         view = QPushButton("查看")
@@ -896,8 +918,7 @@ class SettingsPage(QWidget):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(14)
 
-        title = QLabel("设置")
-        title.setObjectName("H1")
+        title = SectionTitle("设置")
         root.addWidget(title)
         sub = QLabel("在这里配置大模型接口，保存后在程序内直接生效，不需要改配置文件或重启服务器")
         sub.setObjectName("Muted")
@@ -915,7 +936,7 @@ class SettingsPage(QWidget):
         head.addWidget(card_title)
         self.state_chip = QLabel("本地兜底")
         self.state_chip.setStyleSheet(
-            "background:#F2F3F7; color:#5B6178; border-radius:9px; padding:2px 10px; font-size:8.5pt;")
+            "background:#E9EDE9; color:#444D51; border-radius:3px; padding:2px 10px; font-size:10pt;")
         head.addWidget(self.state_chip)
         head.addStretch(1)
         layout.addLayout(head)
@@ -923,7 +944,7 @@ class SettingsPage(QWidget):
         desc = QLabel("配置后，商品描述生成、智能客服、语义搜索重排、评论情感分析都会调用真实模型；"
                       "关闭开关或留空 Key 时自动回退到本地实现，功能不受影响。")
         desc.setWordWrap(True)
-        desc.setStyleSheet(f"color:{MUTED}; font-size:9.5pt;")
+        desc.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         layout.addWidget(desc)
 
         form = QGridLayout()
@@ -984,7 +1005,7 @@ class SettingsPage(QWidget):
 
         self.message = QLabel("")
         self.message.setWordWrap(True)
-        self.message.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        self.message.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         layout.addWidget(self.message)
 
         buttons = QHBoxLayout()
@@ -992,8 +1013,7 @@ class SettingsPage(QWidget):
         self.test_btn.setProperty("role", "ghost")
         self.test_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.test_btn.clicked.connect(self.test_connection)
-        self.save_btn = QPushButton("保存设置")
-        self.save_btn.setProperty("role", "primary")
+        self.save_btn = ActionButton("保存设置")
         self.save_btn.setFixedWidth(120)
         self.save_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.save_btn.clicked.connect(self.save)
@@ -1001,13 +1021,13 @@ class SettingsPage(QWidget):
         buttons.addWidget(self.save_btn)
         buttons.addStretch(1)
         self.role_label = QLabel("")
-        self.role_label.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        self.role_label.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         buttons.addWidget(self.role_label)
         layout.addLayout(buttons)
 
         self.notice = QLabel("")
         self.notice.setWordWrap(True)
-        self.notice.setStyleSheet("color:#B54708; font-size:9pt;")
+        self.notice.setStyleSheet("color:#864006; font-size:10pt;")
         self.notice.hide()
         layout.addWidget(self.notice)
 
@@ -1022,13 +1042,13 @@ class SettingsPage(QWidget):
         server_title.setObjectName("H2")
         server_layout.addWidget(server_title)
         self.server_info = QLabel("")
-        self.server_info.setStyleSheet(f"color:{MUTED}; font-size:9.5pt;")
+        self.server_info.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         self.server_info.setWordWrap(True)
         server_layout.addWidget(self.server_info)
         tip = QLabel("提示：Key 只保存在服务器端数据库，不会推送给其他客户端；"
                      "换机器部署时在对应服务器上重新填写即可。")
         tip.setWordWrap(True)
-        tip.setStyleSheet("color:#A5AABB; font-size:9pt;")
+        tip.setStyleSheet("color:#535B60; font-size:10pt;")
         server_layout.addWidget(tip)
         root.addWidget(server_card)
         root.addStretch(1)
@@ -1036,7 +1056,7 @@ class SettingsPage(QWidget):
     @staticmethod
     def _label(text: str) -> QLabel:
         label = QLabel(text)
-        label.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        label.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         return label
 
@@ -1044,7 +1064,7 @@ class SettingsPage(QWidget):
     def _hint(text: str) -> QLabel:
         label = QLabel(text)
         label.setWordWrap(True)
-        label.setStyleSheet("color:#A5AABB; font-size:8.5pt;")
+        label.setStyleSheet("color:#535B60; font-size:10pt;")
         return label
 
     # ------------------------------------------------------------------ 数据
@@ -1096,22 +1116,22 @@ class SettingsPage(QWidget):
         if running:
             self.state_chip.setText("已启用 · 真实模型")
             self.state_chip.setStyleSheet(
-                f"background:#EAFBF1; color:{SUCCESS}; border-radius:9px; padding:2px 10px; font-size:8.5pt;")
+                f"background:#EAFBF1; color:{SUCCESS}; border-radius:3px; padding:2px 10px; font-size:10pt;")
             text = f"当前生效：{ai.get('model')}（{ai.get('key_hint')}）"
         elif not ai.get("enabled"):
             self.state_chip.setText("已关闭")
             self.state_chip.setStyleSheet(
-                "background:#F2F3F7; color:#5B6178; border-radius:9px; padding:2px 10px; font-size:8.5pt;")
+                "background:#E9EDE9; color:#444D51; border-radius:3px; padding:2px 10px; font-size:10pt;")
             text = "当前生效：本地兜底（AI 能力已关闭）"
         else:
             self.state_chip.setText("本地兜底")
             self.state_chip.setStyleSheet(
-                "background:#FFF4E5; color:#B54708; border-radius:9px; padding:2px 10px; font-size:8.5pt;")
+                "background:#FFF4E5; color:#864006; border-radius:3px; padding:2px 10px; font-size:10pt;")
             text = "当前生效：本地兜底（未填写 API Key）"
         if ai.get("updated_at"):
             text += f"　|　最近保存：{ai['updated_at']}"
         self.message.setText(text)
-        self.message.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        self.message.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
 
     def _apply_permissions(self):
         for widget in (self.chk_enabled, self.provider_box, self.base_edit, self.model_edit,
@@ -1121,7 +1141,7 @@ class SettingsPage(QWidget):
 
     def _on_error(self, code, message):
         self.message.setText(message)
-        self.message.setStyleSheet(f"color:{DANGER}; font-size:9pt;")
+        self.message.setStyleSheet(f"color:{DANGER}; font-size:10pt;")
 
     # ------------------------------------------------------------------ 交互
     def _toggle_key_echo(self, shown: bool):
@@ -1153,7 +1173,7 @@ class SettingsPage(QWidget):
 
     def save(self):
         self.message.setText("保存中…")
-        self.message.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        self.message.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         self._set_busy(True)
         self.tasks.run(lambda: self.client.call("settings.save", **self._payload()),
                        self._on_saved, self._on_save_error)
@@ -1164,7 +1184,7 @@ class SettingsPage(QWidget):
         self._on_loaded({"ai": ai})
         state = "已启用，下一个请求开始调用真实模型" if data.get("ai", {}).get("effective") else "已保存（当前仍是本地兜底）"
         self.message.setText(f"保存成功：{state}")
-        self.message.setStyleSheet(f"color:{SUCCESS}; font-size:9pt;")
+        self.message.setStyleSheet(f"color:{SUCCESS}; font-size:10pt;")
         self.key_edit.clear()
         self.clear_key.setChecked(False)
         self.changed.emit()
@@ -1172,11 +1192,11 @@ class SettingsPage(QWidget):
     def _on_save_error(self, code, message):
         self._set_busy(False)
         self.message.setText(message)
-        self.message.setStyleSheet(f"color:{DANGER}; font-size:9pt;")
+        self.message.setStyleSheet(f"color:{DANGER}; font-size:10pt;")
 
     def test_connection(self):
         self.message.setText("正在连接上游模型…")
-        self.message.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        self.message.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         self.test_btn.setEnabled(False)
         self.test_btn.setText("测试中…")
         payload = {"base_url": self.base_edit.text().strip(),
@@ -1193,14 +1213,15 @@ class SettingsPage(QWidget):
         self.test_btn.setText("测试连接")
         self.message.setText(
             f"连接成功 · {data.get('latency_ms')} ms · 模型 {data.get('model')} 返回：{data.get('reply')}")
-        self.message.setStyleSheet(f"color:{SUCCESS}; font-size:9pt;")
+        self.message.setStyleSheet(f"color:{SUCCESS}; font-size:10pt;")
 
     def _on_test_error(self, code, message):
         self.test_btn.setEnabled(True)
         self.test_btn.setText("测试连接")
         self.message.setText(message)
-        self.message.setStyleSheet(f"color:{DANGER}; font-size:9pt;")
+        self.message.setStyleSheet(f"color:{DANGER}; font-size:10pt;")
 
     def _set_busy(self, busy: bool):
         self.save_btn.setEnabled(not busy and self._admin)
         self.save_btn.setText("保存中…" if busy else "保存设置")
+

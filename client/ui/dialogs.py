@@ -7,6 +7,8 @@ from PyQt6.QtWidgets import (QDialog, QDoubleSpinBox, QFileDialog, QFrame, QGrid
                              QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
                              QSizePolicy, QTextEdit, QVBoxLayout, QWidget)
 
+from client.ui.visual import ActionButton, symbol
+from PyQt6.QtGui import QIcon
 from client.ui.tasks import TaskRunner
 from client.ui.theme import CATEGORY_COLORS, MUTED, PRICE, repolish
 from client.ui.widgets import (CategoryMark, ChatBubble, Combo, crop_cover, decode_pixmap,
@@ -32,9 +34,16 @@ class PublishDialog(_BaseDialog):
         self.thumb_b64 = ""
         self._estimate = None
         self.setWindowTitle("发布商品")
-        self.setFixedSize(600, 838)
-
-        root = QVBoxLayout(self)
+        self.setMinimumSize(560, 500)
+        self.resize(610, min(770, self.screen().availableGeometry().height()-60))
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        form_body = QWidget()
+        scroll.setWidget(form_body)
+        outer.addWidget(scroll, 1)
+        root = QVBoxLayout(form_body)
         root.setContentsMargins(24, 20, 24, 18)
         root.setSpacing(12)
 
@@ -88,7 +97,7 @@ class PublishDialog(_BaseDialog):
         self.img_preview.setFixedSize(120, 68)
         self.img_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.img_preview.setStyleSheet(
-            "border:1px dashed #D6D9E4; border-radius:8px; color:#9AA0B4; font-size:8.5pt;")
+            "border:1px dashed #838D8B; border-radius:3px; color:#535B60; font-size:10pt;")
         img_row.addWidget(self.img_preview)
         img_col = QVBoxLayout()
         img_col.setSpacing(4)
@@ -117,7 +126,7 @@ class PublishDialog(_BaseDialog):
         est_row.setSpacing(6)
         self.estimate_label = QLabel("图片可选；填写名称/成色后可用 AI 给一个参考价")
         self.estimate_label.setWordWrap(True)
-        self.estimate_label.setStyleSheet(f"color:{MUTED}; font-size:8.5pt;")
+        self.estimate_label.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         est_row.addWidget(self.estimate_label, 1)
         self.trend_btn = QPushButton("价格走势")
         self.trend_btn.setProperty("role", "ghost")
@@ -136,7 +145,7 @@ class PublishDialog(_BaseDialog):
         desc_head.addWidget(self._label("商品描述"))
         desc_head.addStretch(1)
         self.ai_hint = QLabel("")
-        self.ai_hint.setStyleSheet(f"color:{MUTED}; font-size:8.5pt;")
+        self.ai_hint.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         desc_head.addWidget(self.ai_hint)
         self.ai_btn = QPushButton("AI 生成描述")
         self.ai_btn.setProperty("role", "ghost")
@@ -147,11 +156,12 @@ class PublishDialog(_BaseDialog):
 
         self.desc_input = QTextEdit()
         self.desc_input.setPlaceholderText("介绍成色、使用时长、配件、交易方式……")
-        self.desc_input.setFixedHeight(150)
+        self.desc_input.setMinimumHeight(92)
+        self.desc_input.setMaximumHeight(150)
         root.addWidget(self.desc_input)
 
         self.error = QLabel("")
-        self.error.setStyleSheet("color:#D92D20; font-size:9pt;")
+        self.error.setStyleSheet("color:#AA2630; font-size:10pt;")
         self.error.setWordWrap(True)
         root.addWidget(self.error)
         root.addStretch(1)
@@ -160,19 +170,19 @@ class PublishDialog(_BaseDialog):
         buttons.addStretch(1)
         cancel = QPushButton("取消")
         cancel.clicked.connect(self.reject)
-        self.submit = QPushButton("发布")
-        self.submit.setProperty("role", "primary")
+        self.submit = ActionButton("发布")
         self.submit.setFixedWidth(120)
         self.submit.setCursor(Qt.CursorShape.PointingHandCursor)
         self.submit.clicked.connect(self.do_publish)
         buttons.addWidget(cancel)
         buttons.addWidget(self.submit)
-        root.addLayout(buttons)
+        buttons.setContentsMargins(24, 0, 24, 18)
+        outer.addLayout(buttons)
 
     @staticmethod
     def _label(text: str) -> QLabel:
         label = QLabel(text)
-        label.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        label.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         return label
 
     # ------------------------------------------------------------ 图片
@@ -207,7 +217,7 @@ class PublishDialog(_BaseDialog):
             return
         self.image_b64 = base64.b64encode(full).decode("ascii")
         self.thumb_b64 = base64.b64encode(thumb).decode("ascii")
-        self.img_preview.setStyleSheet("border:1px solid #E1E4EE; border-radius:8px;")
+        self.img_preview.setStyleSheet("border:1px solid #E1E4EE; border-radius:3px;")
         self.img_preview.setPixmap(crop_cover(QPixmap.fromImage(thumb_img), 118, 66))
         self.choose_img_btn.setText("更换图片")
         self.remove_img_btn.show()
@@ -219,7 +229,7 @@ class PublishDialog(_BaseDialog):
         self.img_preview.setPixmap(QPixmap())
         self.img_preview.setText("暂无图片")
         self.img_preview.setStyleSheet(
-            "border:1px dashed #D6D9E4; border-radius:8px; color:#9AA0B4; font-size:8.5pt;")
+            "border:1px dashed #838D8B; border-radius:3px; color:#535B60; font-size:10pt;")
         self.choose_img_btn.setText("选择图片…")
         self.remove_img_btn.hide()
 
@@ -244,7 +254,7 @@ class PublishDialog(_BaseDialog):
         src = "AI" if data.get("source") == "ai" else "本地参考"
         self.estimate_label.setText(
             f"建议价 ¥{data.get('low')} – ¥{data.get('high')}（{src}）· {data.get('reason', '')}")
-        self.estimate_label.setStyleSheet("color:#334155; font-size:8.5pt;")
+        self.estimate_label.setStyleSheet("color:#334155; font-size:10pt;")
         self.apply_price_btn.show()
 
     def _on_estimate_error(self, code, message):
@@ -356,7 +366,8 @@ class DetailDialog(_BaseDialog):
         self.is_owner = False
         self.is_guest = not bool(getattr(client, "token", None))
         self.setWindowTitle("商品详情")
-        self.setFixedSize(780, 680)
+        self.setMinimumSize(780, 580)
+        self.resize(780, min(680, self.screen().availableGeometry().height()-50))
         self._build()
         self.reload()
 
@@ -387,7 +398,7 @@ class DetailDialog(_BaseDialog):
         self.seller_name = QLabel("—")
         self.seller_name.setStyleSheet("font-weight:600;")
         self.seller_meta = QLabel("")
-        self.seller_meta.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        self.seller_meta.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         seller_layout.addWidget(QLabel("卖家"))
         seller_layout.addWidget(self.seller_name)
         seller_layout.addWidget(self.seller_meta)
@@ -403,7 +414,7 @@ class DetailDialog(_BaseDialog):
         tip_body = QLabel("建议在图书馆、食堂等人多处当面交易，验货后再付款；"
                           "不要提前转账，也不要点击陌生链接。")
         tip_body.setWordWrap(True)
-        tip_body.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        tip_body.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         tip_layout.addWidget(tip_title)
         tip_layout.addWidget(tip_body)
         left.addWidget(tip)
@@ -419,7 +430,7 @@ class DetailDialog(_BaseDialog):
         self.title_label.setObjectName("H1")
         self.title_label.setWordWrap(True)
         head.addWidget(self.title_label, 1)
-        self.fav_btn = QPushButton("♡ 收藏")
+        self.fav_btn = QPushButton("收藏")
         self.fav_btn.setProperty("role", "ghost")
         self.fav_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.fav_btn.clicked.connect(self.toggle_favorite)
@@ -436,7 +447,7 @@ class DetailDialog(_BaseDialog):
         price_row.addLayout(self.chips)
         price_row.addStretch(1)
         self.views_label = QLabel("")
-        self.views_label.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        self.views_label.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         price_row.addWidget(self.views_label)
         right.addLayout(price_row)
         right.addWidget(hdivider())
@@ -464,7 +475,7 @@ class DetailDialog(_BaseDialog):
         msg_head = QHBoxLayout()
         msg_head.addWidget(self._section_label("留言咨询"))
         self.msg_count = QLabel("0 条")
-        self.msg_count.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        self.msg_count.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         msg_head.addWidget(self.msg_count)
         msg_head.addStretch(1)
         right.addLayout(msg_head)
@@ -484,8 +495,7 @@ class DetailDialog(_BaseDialog):
         self.msg_input = QLineEdit()
         self.msg_input.setPlaceholderText("问问成色、配件、能不能便宜…")
         self.msg_input.returnPressed.connect(self.send_message)
-        self.send_btn = QPushButton("发送")
-        self.send_btn.setProperty("role", "primary")
+        self.send_btn = ActionButton("发送")
         self.send_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.send_btn.clicked.connect(self.send_message)
         row.addWidget(self.msg_input, 1)
@@ -496,7 +506,7 @@ class DetailDialog(_BaseDialog):
 
         foot = QHBoxLayout()
         self.sentiment_hint = QLabel("")
-        self.sentiment_hint.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        self.sentiment_hint.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         foot.addWidget(self.sentiment_hint)
         foot.addStretch(1)
         self.status_btn = QPushButton("标记已预订")
@@ -561,23 +571,26 @@ class DetailDialog(_BaseDialog):
         self.chips.addWidget(self._chip(product.get("condition", ""), soft=True))
         status_now = product.get("status", "on_sale")
         if status_now == "on_sale":
-            self.chips.addWidget(self._chip("在售", color="#12B76A"))
+            self.chips.addWidget(self._chip("在售", color="#12613C"))
         elif status_now == "reserved":
-            self.chips.addWidget(self._chip("已预订", color="#F79009"))
+            self.chips.addWidget(self._chip("已预订", color="#864006"))
         elif status_now == "sold":
-            self.chips.addWidget(self._chip("已售出", color="#98A2B3"))
+            self.chips.addWidget(self._chip("已售出", color="#525C62"))
         else:
-            self.chips.addWidget(self._chip("已下架", color="#98A2B3"))
+            self.chips.addWidget(self._chip("已下架", color="#525C62"))
 
         self.is_owner = bool(product.get("is_owner")) and not self.is_guest
         if self.is_guest:
             self.fav_btn.setText("登录后可收藏")
             self.fav_btn.setEnabled(False)
             self.fav_btn.setToolTip("游客模式仅支持浏览，登录后可收藏、留言")
+            self.fav_btn.setIcon(QIcon(symbol("我的收藏", 17, "#181B1D", False)))
         else:
-            self.fav_btn.setText("♥ 已收藏" if product.get("favorited") else "♡ 收藏")
-            self.fav_btn.setProperty("on", bool(product.get("favorited")))
+            self.fav_btn.setText("已收藏" if product.get("favorited") else "收藏")
             self.fav_btn.setEnabled(True)
+            self.fav_btn.setProperty("on", bool(product.get("favorited")))
+            self.fav_btn.setIcon(QIcon(symbol("我的收藏", 17, "white" if product.get("favorited") else "#181B1D", bool(product.get("favorited")))))
+            repolish(self.fav_btn)
         self.delete_btn.setVisible(self.is_owner)
         next_map = {"on_sale": ("reserved", "标记已预订"), "reserved": ("sold", "标记已售出"),
                     "sold": ("on_sale", "重新上架")}
@@ -598,11 +611,11 @@ class DetailDialog(_BaseDialog):
     def _chip(self, text: str, soft=False, color=None) -> QLabel:
         if not text:
             text = "—"
-        bg = color or "#EEF0FF"
-        fg = "#FFFFFF" if color else "#4F46E5"
+        bg = color or "#ECEFEB"
+        fg = "#FFFFFF" if color else "#181B1D"
         chip = QLabel(text)
-        chip.setStyleSheet(f"background:{bg}; color:{fg}; border-radius:9px;"
-                           "padding:2px 9px; font-size:8.5pt;")
+        chip.setStyleSheet(f"background:{bg}; color:{fg}; border-radius:3px;"
+                           "padding:2px 9px; font-size:10pt;")
         chip.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         return chip
 
@@ -635,7 +648,7 @@ class DetailDialog(_BaseDialog):
                     else "还没有留言，来问问成色、配件或价格吧")
             hint = QLabel(text)
             hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            hint.setStyleSheet(f"color:{MUTED}; font-size:9pt; padding:10px 2px;")
+            hint.setStyleSheet(f"color:{MUTED}; font-size:10pt; padding:10px 2px;")
             self.msg_layout.insertStretch(self.msg_layout.count() - 1)
             self.msg_layout.insertWidget(self.msg_layout.count() - 1, hint)
         for msg in items:
@@ -691,8 +704,9 @@ class DetailDialog(_BaseDialog):
         def done(data):
             self.fav_btn.setEnabled(True)
             on = bool(data.get("favorited"))
-            self.fav_btn.setText("♥ 已收藏" if on else "♡ 收藏")
+            self.fav_btn.setText("已收藏" if on else "收藏")
             self.fav_btn.setProperty("on", on)
+            self.fav_btn.setIcon(QIcon(symbol("我的收藏", 17, "white" if on else "#181B1D", on)))
             repolish(self.fav_btn)
             self.product["favorited"] = on
             self.changed.emit()
@@ -749,14 +763,14 @@ class AssistantDialog(_BaseDialog):
         avatar = QLabel("AI")
         avatar.setFixedSize(36, 36)
         avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        avatar.setStyleSheet("background:#EEF0FF; color:#4F46E5; border-radius:10px; font-size:14pt;")
+        avatar.setStyleSheet("background:#ECEFEB; color:#181B1D; border-radius:10px; font-size:14pt;")
         head.addWidget(avatar)
         head_text = QVBoxLayout()
         head_text.setSpacing(1)
         name = QLabel("AI 客服")
         name.setStyleSheet("font-weight:600; font-size:11pt;")
         self.source_label = QLabel("本地知识库兜底")
-        self.source_label.setStyleSheet(f"color:{MUTED}; font-size:8.5pt;")
+        self.source_label.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         head_text.addWidget(name)
         head_text.addWidget(self.source_label)
         head.addLayout(head_text)
@@ -799,8 +813,7 @@ class AssistantDialog(_BaseDialog):
         self.input = QLineEdit()
         self.input.setPlaceholderText("输入你的问题…")
         self.input.returnPressed.connect(lambda: self.ask(self.input.text().strip()))
-        self.send_btn = QPushButton("发送")
-        self.send_btn.setProperty("role", "primary")
+        self.send_btn = ActionButton("发送")
         self.send_btn.setFixedWidth(76)
         self.send_btn.clicked.connect(lambda: self.ask(self.input.text().strip()))
         row.addWidget(self.input, 1)

@@ -1,14 +1,17 @@
 :root {
-  --accent: #4f46e5;
-  --accent-soft: #eef0ff;
-  --bg: #f4f5f9;
-  --card: #ffffff;
-  --text: #1f2330;
-  --muted: #7a8194;
-  --line: #e6e8f0;
-  --price: #f2453d;
-  --ok: #12b76a;
-  --warn: #f79009;
+  /* 环线 / 校园易物 设计令牌（与桌面端 client/ui/theme.py 一致） */
+  --accent: #FFE329;
+  --signal: #FFE329;
+  --accent-soft: #ECEFEB;
+  --bg: #F3F4F1;
+  --card: #FFFFFF;
+  --text: #181B1D;
+  --muted: #535B60;
+  --line: #D5D9D6;
+  --price: #181B1D;
+  --ok: #12613C;
+  --warn: #864006;
+  --danger: #AA2630;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; padding: 0; }
@@ -178,3 +181,33 @@ label.field > input, label.field > select, label.field > textarea { margin-top: 
   .login-page { max-width: 620px; margin: 0 auto; padding-top: 36px; }
   .detail-cover { height: 320px; }
 }
+
+/* ---------- V1.4 环线设计语言（与桌面端统一） ---------- */
+body { background: #DDE1DB; }
+.brand-hero { background: linear-gradient(180deg, rgba(24,27,29,.86), rgba(24,27,29,.45) 55%, rgba(24,27,29,.93)), url('station.jpg') center/cover; border-radius: 4px; min-height: 250px; }
+.brand-hero .logo { background: var(--signal); color: var(--text); border-radius: 2px; }
+.brand-hero h1 { font-weight: 800; letter-spacing: 1px; }
+.btn, input, select, textarea { border-radius: 3px; }
+.btn.primary { background: var(--signal); border: 1px solid var(--signal); color: var(--text); font-weight: 700;
+  border-radius: 2px; clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%); }
+.btn.primary:hover { background: #FFEF70; }
+.btn.danger { color: var(--danger); }
+.cat.active { background: var(--text); border-color: var(--text); color: #fff; }
+.chip { background: #ECEFEB; color: var(--text); border-radius: 3px; }
+.chip.green { background: #EAFBF1; color: #12613C; }
+.chip.orange { background: #FFF4E5; color: #864006; }
+.chip.gray { background: #ECEFEB; color: #535B60; }
+#tabbar { border-top: 1px solid var(--line); }
+#tabbar button.active { color: var(--text); font-weight: 700; box-shadow: inset 0 3px 0 var(--signal); }
+#badge, .unread-dot { background: #AA2630; }
+.avatar { background: var(--text); color: var(--signal); border-radius: 4px; }
+.heart.on { color: var(--text); background: var(--signal); }
+.pcard, .box, .card, .mrow { border-radius: 4px; border: 1px solid var(--line); box-shadow: none; }
+.pcard { border-radius: 4px; }
+.price { font-family: "Bahnschrift", "Arial Narrow", "Microsoft YaHei UI", sans-serif; color: var(--text); }
+.pprice, .est-price { font-family: "Bahnschrift", "Arial Narrow", "Microsoft YaHei UI", sans-serif; color: var(--text); }
+.page-title { border-left: 6px solid var(--signal); padding-left: 9px; }
+.searchbar input:focus, input:focus, select:focus, textarea:focus { border-color: #1262A2; box-shadow: 0 0 0 1px #1262A2; }
+.est-box { background: #FFF9D6; border-color: #E5D36A; }
+.login-page .card, .login-page .brand-hero { border-radius: 4px; }
+.detail-cover { border-radius: 4px; }

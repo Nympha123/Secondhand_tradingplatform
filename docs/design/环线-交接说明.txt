@@ -1,0 +1,19 @@
+﻿校园易物 · 环线  |  队友交接说明
+
+一、先看效果
+打开 启动动画预览.mp4 查看转场，打开 收藏空状态预览.mp4 查看收藏页的点线动效。shots 文件夹内有 15 张客户端截图，01_login.png 和 02_home.png 分别是登录页和首页。
+风格关键词.txt 可供撰写课设报告，UI设计与运行说明.md 包含配色、组件规范、文件变更和测试范围。
+
+二、在 Windows 本机运行
+1. 先完整解压 ZIP，进入含 requirements.txt 的 CampusTrade 目录。
+2. 建议使用 Python 3.12。在此目录打开终端，首次运行以下命令安装依赖。
+   python -m pip install -r requirements.txt
+3. 双击 启动服务器.bat，看到服务启动后保持窗口打开。
+4. 双击 启动客户端.bat。使用默认本机地址 127.0.0.1 和端口 8888。
+5. 首次启动会生成演示数据。可用 alice、bob 或 carol 登录，演示密码均为 123456，仅用于本机演示。
+6. 演示结束后关闭客户端，在服务器终端按 Ctrl+C。
+
+三、合并改动
+基于 Nympha123/Secondhand_tradingplatform 提交 28d49914d2cfe19d29a6aba34510e54889685cc1。
+已有团队工程请先比较 client/app.py 和 client/ui/，包括新增的 visual.py 与 station.jpg。保留各自的配置、数据库和后续代码改动。
+本包为源码交付，未附 Python 环境、本机数据库、真实 API 密钥或 EXE。无密钥时可使用本地兜底。MP4 只供预览，实际动画由 PyQt6 绘制。

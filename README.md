@@ -8,6 +8,8 @@
 
 > 组内写中期/结课报告的同学，先看 [docs/中期报告备注.md](docs/中期报告备注.md)：里面有章节与素材的对照表、模块层次、数据字典、流程图文字稿和踩坑记录，可以直接引用。
 
+> **V1.4（环线 · 校园易物 设计落地）**：合并队友交付的「环线」UI/平面设计——底色 `#F3F4F1`、信号黄 `#FFE329` 主按钮、`station.jpg` 城市列车登录主画面、启动动画、新图标体系、收藏点线动效、切页信号线、键盘焦点与减少动态效果。网页端/APK 同步环线配色与登录主视觉。服务端与功能完全保留（游客模式、价格走势、下载中心、自动更新检测仍在）。设计说明见 [docs/design/环线-UI设计与运行说明.md](docs/design/环线-UI设计与运行说明.md)，合并记录见 [docs/V1.4-更新说明.md](docs/V1.4-更新说明.md)。
+>
 > **V1.3（游客模式 + 三端功能对齐 + 更新检测 / 下载中心）**：桌面端与网页/APK 都可「游客先逛逛」（浏览、筛选、搜索、详情；收藏/发布/留言前再登录）；网页补齐 AI 客服、我的发布、排序、设置/修改密码；网页提供最新 APK 与 Windows 单文件安装包下载；EXE / APK / 网页都能检测新版本并提示更新。本地回退：双击根目录 `start_local.bat`（不依赖云端）。详见 [docs/V1.3-更新说明.md](docs/V1.3-更新说明.md)。
 >
 > **V1.2（移动端 + 云托管）**：新增响应式移动 H5（`mobile/`）与 Android APK（`dist/CampusTradeMobile.apk`，源码在 `android/`）；新增 HTTP API（`server/http_api.py`，与桌面客户端共用同一套 Service / SQLite）；已部署到 CloudBase 云托管：**https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com**（手机浏览器直接打开即可，APK 下载：<https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/CampusTradeMobile.apk>）；发布页新增「价格走势」（新品市场价 + 本商品估价近 6 个月示意曲线）。详见 [docs/V1.2-更新说明.md](docs/V1.2-更新说明.md)。

@@ -1,0 +1,377 @@
+"""原创图形与过场。按时间绘制，不依赖视频文件或在线资源。"""
+import os
+import math
+from pathlib import Path
+from PyQt6.QtCore import Qt, QPointF, QRectF, QSize, QTimer, QElapsedTimer, QVariantAnimation, QEasingCurve
+from PyQt6.QtGui import QPainter, QPen, QFont, QColor, QPixmap, QIcon, QPolygonF
+from PyQt6.QtWidgets import QWidget, QLabel, QPushButton
+from PyQt6.QtSvg import QSvgRenderer
+from client.ui.theme import SIGNAL, TEXT, MUTED
+
+ART = str(Path(__file__).with_name("station.jpg"))
+PATHS = {
+    "首页": "M3 10L12 3 21 10V21H15V14H9V21H3Z",
+    "我的收藏": "M12 21L3.8 13C-2 6 6 0 12 7C18 0 26 6 20.2 13Z",
+    "我的发布": "M3 10V21H21V10M12 15V2M6 8L12 2 18 8",
+    "我的消息": "M3 4H21V17H11L6 21V17H3ZM7 9H17M7 12H13",
+    "个人中心": "M3 21C3 11 21 11 21 21M16 7A4 4 0 1 1 8 7A4 4 0 1 1 16 7",
+    "设置": "M2 7H6M10 7H22M2 17H15M19 17H22M6 4H10V10H6ZM15 14H19V20H15Z",
+    "AI 客服": "M3 14V11A9 9 0 0 1 21 11V17H17V11H21M3 11H7V17H3ZM19 17V21H12",
+    "退出登录": "M11 3H3V21H11M9 12H22L17 7M22 12L17 17",
+    "教材书籍": "M12 6Q8 3 2 5V19Q8 17 12 20Q16 17 22 19V5Q16 3 12 6V20",
+    "数码电子": "M3 4H21V17H3ZM12 17V21M7 21H17M6 14H8",
+    "生活用品": "M4 9H18V15Q18 20 13 20H9Q4 20 4 15ZM18 10H20Q24 13 18 15M8 3V6M13 3V6",
+    "运动器材": "M2 9V15M5 6V18M8 8V16M8 12H16M16 8V16M19 6V18M22 9V15",
+    "服饰鞋包": "M8 3Q12 9 16 3L22 7 19 12 17 11V21H7V11L5 12 2 7Z",
+    "乐器文娱": "M9 17V6L21 3V15M9 10L21 7M9 17a3.5 3 0 1 1 -7 0a3.5 3 0 1 1 7 0M21 15a3.5 3 0 1 1 -7 0a3.5 3 0 1 1 7 0",
+    "其他": "M3 7L12 2 21 7V17L12 22 3 17ZM3 7L12 12 21 7M12 12V22",
+    "search": "M17 10a7 7 0 1 1 -14 0a7 7 0 1 1 14 0M15 15L22 22",
+    "刷新": "M20 5V10H15M20 10A8.5 8.5 0 1 0 20 15",
+    "ai": "M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3ZM19 2V8M16 5H22",
+}
+
+
+def symbol(key, size=20, color=TEXT, filled=False):
+    path = PATHS.get(key, PATHS["其他"])
+    data = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+            f'<path d="{path}" stroke="{color}" stroke-width="1.7" stroke-linejoin="round" '
+            f'stroke-linecap="round" fill="{color if filled else "none"}"/></svg>')
+    pic = QPixmap(2*size, 2*size)
+    pic.fill(Qt.GlobalColor.transparent)
+    with QPainter(pic) as p:
+        QSvgRenderer(data.encode()).render(p)
+    pic.setDevicePixelRatio(2)
+    return pic
+
+
+def button_icon(btn, name, size=18):
+    icon = QIcon(symbol(name, size))
+    if btn.isCheckable():
+        heart = btn.property("role") == "heart"
+        icon.addPixmap(symbol(name, size, TEXT if heart else "#FFFFFF", heart),
+                       QIcon.Mode.Normal, QIcon.State.On)
+    btn.setIcon(icon)
+    btn.setIconSize(QSize(size, size))
+
+
+def reduced():
+    if os.getenv("CAMPUS_REDUCE_MOTION") == "1":
+        return True
+    if os.name == "nt":
+        import ctypes
+        enabled = ctypes.c_int(1)
+        ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(enabled), 0)
+        return not enabled.value
+    return False
+
+
+class FavoriteOrbit(QWidget):
+    """收藏为空时，沿细线移动的光点会在一圈后停下。"""
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedHeight(148)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.heart = symbol("我的收藏", 36, "#343B3E")
+        self.motion = QVariantAnimation(self)
+        self.motion.setDuration(4600)
+        self.motion.setStartValue(0.0)
+        self.motion.setEndValue(1.0)
+        self.motion.setEasingCurve(QEasingCurve.Type.InOutSine)
+        self.motion.valueChanged.connect(self._refresh)
+
+    def _refresh(self, _):
+        self.update(self.width() // 2 - 132, 0, 264, self.height())
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if reduced():
+            self.motion.setCurrentTime(self.motion.duration())
+        else:
+            self.motion.start()
+
+    def hideEvent(self, event):
+        self.motion.stop()
+        super().hideEvent(event)
+
+    def paintEvent(self, event):
+        with QPainter(self) as p:
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            p.translate(self.width() / 2, self.height() / 2)
+            p.setPen(Qt.PenStyle.NoPen)
+            for x in range(-14, 15):
+                for y in range(-4, 5):
+                    fade = 1 - (x / 15) ** 2 - (y / 5) ** 2
+                    if fade > 0 and x*x + y*y > 3:
+                        p.setBrush(QColor(76, 86, 91, round(68 * fade)))
+                        p.drawEllipse(QPointF(18*x, 16*y), 0.9, 0.9)
+            p.drawPixmap(-18, -18, self.heart)
+            p.rotate(-12)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(QColor("#B0B9B7"), 1))
+            p.drawEllipse(QPointF(), 100, 34)
+            p.setPen(QPen(QColor("#CFD5D2"), 1))
+            p.drawArc(QRectF(-123, -46, 246, 92), 16*18, 16*93)
+            p.drawArc(QRectF(-123, -46, 246, 92), 16*198, 16*93)
+            angle = math.tau * self.motion.currentValue() - 0.47
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor("#52605F"))
+            p.drawEllipse(QPointF(-100*math.cos(angle), -34*math.sin(angle)), 3, 3)
+            p.setBrush(QColor(SIGNAL))
+            p.setPen(QPen(QColor("#736619"), 0.9))
+            p.drawEllipse(QPointF(100*math.cos(angle), 34*math.sin(angle)), 5, 5)
+
+
+def draw_mark(p, x, y, size, separation=0):
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.translate(x, y)
+    p.scale(size/40, size/40)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(SIGNAL))
+    for _ in range(2):
+        p.drawPolygon(QPolygonF([QPointF(a-separation,b) for a,b in
+                                [(-19,-2),(-10,-15),(19,-15),(13,-7),(-6,-7),(-10,-2)]]))
+        p.rotate(180)
+    p.restore()
+
+
+def brand_mark():
+    pic = QPixmap(80, 80)
+    pic.fill(QColor(TEXT))
+    with QPainter(pic) as p:
+        draw_mark(p, 40, 40, 64)
+    pic.setDevicePixelRatio(2)
+    return pic
+
+
+def label(p, x, y, text, size, color, spacing=0, bold=False, centered=False):
+    font = QFont("Microsoft YaHei UI" if not text.isascii() else "Bahnschrift")
+    font.setPixelSize(size)
+    font.setBold(bold)
+    font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, spacing)
+    p.setFont(font)
+    p.setPen(QColor(color))
+    if centered:
+        x -= p.fontMetrics().horizontalAdvance(text)/2
+    p.drawText(QPointF(x, y), text)
+
+
+class CampusPanel(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setFixedWidth(510)
+        self.image = QPixmap(ART)
+        self.setAccessibleName("校园易物 · 校园二手交易平台")
+
+    def paintEvent(self, event):
+        with QPainter(self) as p:
+            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            p.drawPixmap(self.rect(), self.image)
+            p.scale(self.width()/510, self.height()/640)
+            p.fillRect(40, 36, 34, 34, QColor(TEXT))
+            draw_mark(p,57,53,28)
+            label(p,87,59,"CAMPUS TRADE",17,TEXT,2,True)
+            label(p,408,58,"/  01",16,TEXT,2,True)
+            p.fillRect(39,125,236,14,QColor(SIGNAL))
+            label(p,37,134,"校园易物",55,TEXT,3,True)
+            label(p,41,169,"校园二手交易平台",16,TEXT,3)
+            p.fillRect(40,527,34,4,QColor(SIGNAL))
+            label(p,40,558,"AI 生成描述 · 智能客服 · 语义搜索",15,"white",1,True)
+            label(p,40,582,"商品发布与检索 · 收藏与站内留言",14,"#EEF1F2")
+            label(p,40,615,"图形界面  /  C/S 架构  /  Socket 长连接  /  SQLite 持久化",13,"#D0D6D6")
+
+
+def ease(x):
+    x = max(0., min(x, 1.))
+    return x*x*(3-2*x)
+
+
+class Arrival(QWidget):
+    """启动覆层。可随时跳过，只在启动客户端时创建一次。"""
+    duration = 2150
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setGeometry(parent.rect())
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAccessibleName("校园易物启动动画，按任意键跳过")
+        self.elapsed = QElapsedTimer()
+        self.timer = QTimer(self)
+        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self.timer.timeout.connect(self.tick)
+        self.t = 0
+
+    def start(self):
+        self.show()
+        self.raise_()
+        self.setFocus()
+        self.elapsed.start()
+        self.timer.start(16)
+
+    def tick(self):
+        self.t = self.elapsed.elapsed()/self.duration
+        if self.t >= 1:
+            self.finish()
+        else:
+            self.update()
+
+    def finish(self):
+        self.timer.stop()
+        self.hide()
+        self.parentWidget().login_user.setFocus()
+        self.deleteLater()
+
+    def keyPressEvent(self, event):
+        self.finish()
+
+    def mousePressEvent(self, event):
+        self.finish()
+
+    def event(self, event):
+        if event.type() == event.Type.KeyPress and event.key() in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab):
+            self.finish()
+            return True
+        return super().event(event)
+
+    def paintEvent(self, event):
+        t = self.t
+        w, h = self.width(), self.height()
+        with QPainter(self) as p:
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            edge = (w+112)*ease((t-.73)/.27)
+            clip = QPolygonF([QPointF(edge,0),QPointF(w+114,0),QPointF(w+114,h),QPointF(edge-112,h)])
+            p.setClipRegion(clip_region(clip))
+            p.fillRect(self.rect(), QColor("#15191B"))
+            p.setPen(QPen(QColor("#22272A"),.8))
+            for x in range(-10,11):
+                p.drawLine(w//2+x*54,0,w//2+x*54,h)
+                p.drawLine(0,h//2+x*54,w,h//2+x*54)
+            label(p,36,43,"CAMPUS   /   TRADE",14,"#F7F9F6",2,True)
+            label(p,36,h-31,"校园二手交易平台",14,"#C5CDCE",2)
+            label(p,w-177,h-31,"点击或按键跳过",14,"#E1E6E7",1)
+            p.save()
+            p.translate(w/2,h/2)
+            p.rotate(-10)
+            converge = ease(t/.37)
+            for i in range(2):
+                p.setPen(QPen(QColor("#697275"),1))
+                p.drawLine(-620,-80,-150,-80)
+                p.setPen(QPen(QColor(SIGNAL),2))
+                x = -580+430*converge
+                p.drawLine(int(x)-91,-80,int(x),-80)
+                p.setBrush(QColor(SIGNAL))
+                p.drawEllipse(QPointF(x,-80),4,4)
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.rotate(180)
+            p.setPen(QPen(QColor("#546064"),.9))
+            for j in range(3):
+                p.drawArc(QRectF(-285-j*15,-98-j*5,570+j*30,196+j*10),int(16*(j*42+t*90)),int(16*320*ease(t/.45)))
+            for i in [0,math.pi]:
+                angle = i+math.pi*(.3+t*.94)
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(SIGNAL))
+                p.drawEllipse(QPointF(285*math.cos(angle),98*math.sin(angle)),4,4)
+            p.restore()
+            k = ease((t-.26)/.22)
+            draw_mark(p,w/2,h/2-48*k,64,365*(1-ease(t/.32)))
+            p.setOpacity(k)
+            label(p,w/2,h/2+21+14*(1-k),"校园易物",42,"white",6,True,True)
+            label(p,w/2,h/2+53,"CAMPUS TRADE",16,"#FFE329",5,True,True)
+            p.setOpacity(1)
+            if edge:
+                p.setPen(QPen(QColor(SIGNAL),12))
+                p.drawLine(QPointF(edge,0),QPointF(edge-112,h))
+
+
+def clip_region(polygon):
+    from PyQt6.QtGui import QRegion
+    return QRegion(polygon.toPolygon())
+
+
+class PageSignal(QWidget):
+    """页首短线标示页面切换，不阻挡鼠标或焦点。"""
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setStyleSheet("background:" + SIGNAL)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self.anim = QVariantAnimation(self)
+        self.anim.setDuration(170)
+        self.anim.setStartValue(0)
+        self.anim.setEndValue(100)
+        self.anim.valueChanged.connect(self.move_line)
+        self.anim.finished.connect(self.hide)
+        self.hide()
+
+    def move_line(self, v):
+        self.setGeometry(0, 0, round(self.parentWidget().width()*v/100), 3)
+
+    def play(self):
+        if not reduced():
+            self.anim.stop()
+            self.move_line(0)
+            self.show()
+            self.raise_()
+            self.anim.start()
+
+class ActionButton(QPushButton):
+    """主动作统一使用右上切角，悬停时短线向右展开。"""
+    def __init__(self, text):
+        super().__init__(text)
+        self.setProperty("role", "primary")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.line = QVariantAnimation(self)
+        self.line.setStartValue(0)
+        self.line.setEndValue(100)
+        self.line.setDuration(110)
+        self.line.valueChanged.connect(self.update_line)
+        self.amount = 0
+
+    def update_line(self, v):
+        self.amount = v
+        self.update()
+
+    def enterEvent(self, event):
+        super().enterEvent(event)
+        if not reduced():
+            self.line.setDirection(QVariantAnimation.Direction.Forward)
+            self.line.start()
+
+    def leaveEvent(self, event):
+        super().leaveEvent(event)
+        self.line.setDirection(QVariantAnimation.Direction.Backward)
+        if reduced():
+            self.line.stop()
+            self.update_line(0)
+        else:
+            self.line.start()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        w, h = self.width(), self.height()
+        self.setMask(clip_region(QPolygonF([QPointF(0,0), QPointF(w-9,0), QPointF(w,9),
+                                          QPointF(w,h), QPointF(0,h)])))
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if self.amount and self.isEnabled() and not self.hasFocus():
+            with QPainter(self) as p:
+                p.fillRect(0,self.height()-2,self.width()*self.amount//100,2,QColor(TEXT))
+
+
+class SectionTitle(QLabel):
+    """页标题复用交换标记的一条斜边。"""
+    def __init__(self, text):
+        super().__init__(text)
+        self.setContentsMargins(21,0,0,0)
+        self.setObjectName("H1")
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        with QPainter(self) as p:
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            p.translate(0,self.height()/2)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(SIGNAL))
+            p.drawPolygon(QPolygonF([QPointF(0,12),QPointF(7,-12),QPointF(15,-12),QPointF(8,12)]))
