@@ -382,10 +382,12 @@ class DetailDialog(_BaseDialog):
         # 左列
         left = QVBoxLayout()
         left.setSpacing(10)
+        # 左列：封面与卖家/交易提示卡片同宽（300×200），不再固定成 200 留下右侧空档
         self.cover_holder = QWidget()
-        self.cover_holder.setFixedSize(200, 200)
+        self.cover_holder.setFixedSize(300, 200)
         cover_layout = QVBoxLayout(self.cover_holder)
         cover_layout.setContentsMargins(0, 0, 0, 0)
+        cover_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.mark = CategoryMark("其他", 200)
         cover_layout.addWidget(self.mark)
         left.addWidget(self.cover_holder)
@@ -461,7 +463,7 @@ class DetailDialog(_BaseDialog):
         self.desc_scroll.setStyleSheet("background:transparent;")
         holder = QWidget()
         holder_layout = QVBoxLayout(holder)
-        holder_layout.setContentsMargins(0, 0, 6, 0)
+        holder_layout.setContentsMargins(0, 0, 0, 0)
         self.desc_label = QLabel("")
         self.desc_label.setWordWrap(True)
         self.desc_label.setAlignment(Qt.AlignmentFlag.AlignTop)
@@ -485,7 +487,7 @@ class DetailDialog(_BaseDialog):
         self.msg_scroll.setMinimumHeight(150)
         self.msg_holder = QWidget()
         self.msg_layout = QVBoxLayout(self.msg_holder)
-        self.msg_layout.setContentsMargins(0, 0, 6, 0)
+        self.msg_layout.setContentsMargins(0, 0, 0, 0)
         self.msg_layout.setSpacing(2)
         self.msg_layout.addStretch(1)
         self.msg_scroll.setWidget(self.msg_holder)
@@ -548,13 +550,13 @@ class DetailDialog(_BaseDialog):
         img = decode_pixmap(product.get("image") or product.get("thumb") or "")
         if img is not None:
             self.mark = QLabel()
-            self.mark.setFixedSize(200, 200)
+            self.mark.setFixedSize(300, 200)
             self.mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.mark.setPixmap(crop_cover(img, 200, 200))
+            self.mark.setPixmap(crop_cover(img, 300, 200))
             self.mark.setStyleSheet("background:transparent;")
         else:
             self.mark = CategoryMark(product.get("category", "其他"), 200)
-        self.cover_holder.layout().addWidget(self.mark)
+        self.cover_holder.layout().addWidget(self.mark, 0, Qt.AlignmentFlag.AlignCenter)
 
         self.title_label.setText(product.get("title", ""))
         self.price_label.setText(fmt_price(product.get("price")))

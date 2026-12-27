@@ -311,8 +311,6 @@ class ChatBubble(QWidget):
 
         bubble = QFrame()
         bubble.setObjectName("BubbleMe" if mine else "BubbleOther")
-        units = sum(2 if ord(ch) > 0x2E80 else 1 for ch in text)
-        bubble.setFixedWidth(min(345, max(130, units * 8 + 34)))
         box = QVBoxLayout(bubble)
         box.setContentsMargins(12, 8, 12, 8)
         box.setSpacing(3)
@@ -324,6 +322,10 @@ class ChatBubble(QWidget):
         body.setWordWrap(True)
         body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         body.setStyleSheet("background:transparent; color:white;" if mine else "background:transparent; color:#181B1D;")
+        # 按实际字体宽度定气泡宽（上限 400 适配详情右栏），避免中文短句在末尾只剩一两个字换行
+        body.ensurePolished()
+        text_width = body.fontMetrics().horizontalAdvance(text.replace("\n", " "))
+        bubble.setFixedWidth(min(400, max(130, text_width + 60)))
         box.addWidget(body)
         if meta:
             tail = QLabel(meta)
