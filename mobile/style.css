@@ -184,7 +184,7 @@ label.field > input, label.field > select, label.field > textarea { margin-top: 
 
 /* ---------- V1.4 环线设计语言（与桌面端统一） ---------- */
 body { background: #DDE1DB; }
-.brand-hero { background: var(--text); border-radius: 4px; min-height: 250px; }
+.brand-hero { background: linear-gradient(180deg, rgba(24,27,29,.86), rgba(24,27,29,.45) 55%, rgba(24,27,29,.93)), url("station.jpg") center/cover; border-radius: 4px; min-height: 250px; }
 .brand-hero .logo { background: var(--signal); color: var(--text); border-radius: 2px; }
 .brand-hero h1 { font-weight: 800; letter-spacing: 1px; }
 .btn, input, select, textarea { border-radius: 3px; }

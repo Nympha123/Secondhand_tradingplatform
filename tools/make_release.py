@@ -20,10 +20,10 @@ from version import APP_VERSION, APP_VERSION_CODE  # noqa: E402
 BASE = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com"
 RELEASES = ROOT / "mobile" / "releases"
 NOTES = [
-    "按反馈调整：登录页与空状态去掉城市列车图片，改为纯色背景（桌面端、网页 / APK 同步）",
-    "其余「环线」设计保留：信号黄 #FFE329、黄黑切角主按钮、图标体系、启动动画、收藏点线动效、键盘可达性与减少动态效果",
-    "游客模式、价格走势、下载中心、自动更新检测与本地回退全部保留",
-    "本次安装包版本号 1.4.1（APK versionCode 5）",
+    "按反馈修正：登录 / 注册页的环线主画面插画保留（桌面端 + 网页/APK 登录页）",
+    "其他页面（空状态等）继续使用纯色背景，不显示 station 插画",
+    "其余环线设计、游客模式、价格走势、下载中心、自动更新与本地回退全部保留",
+    "本次安装包版本号 1.4.2（APK versionCode 6）",
 ]
 
 

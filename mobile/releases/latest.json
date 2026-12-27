@@ -1,33 +1,33 @@
 {
-  "version": "1.4.1",
-  "version_code": 5,
+  "version": "1.4.2",
+  "version_code": 6,
   "released_at": "2026-12-27",
   "notes": [
-    "按反馈调整：登录页与空状态去掉城市列车图片，改为纯色背景（桌面端、网页 / APK 同步）",
-    "其余「环线」设计保留：信号黄 #FFE329、黄黑切角主按钮、图标体系、启动动画、收藏点线动效、键盘可达性与减少动态效果",
-    "游客模式、价格走势、下载中心、自动更新检测与本地回退全部保留",
-    "本次安装包版本号 1.4.1（APK versionCode 5）"
+    "按反馈修正：登录 / 注册页的环线主画面插画保留（桌面端 + 网页/APK 登录页）",
+    "其他页面（空状态等）继续使用纯色背景，不显示 station 插画",
+    "其余环线设计、游客模式、价格走势、下载中心、自动更新与本地回退全部保留",
+    "本次安装包版本号 1.4.2（APK versionCode 6）"
   ],
   "web_url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/",
   "web": {
-    "version": "1.4.1",
+    "version": "1.4.2",
     "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/"
   },
   "windows": {
-    "version": "1.4.1",
-    "version_code": 5,
-    "file": "CampusTrade-1.4.1-Windows.exe",
-    "size": 35603608,
-    "sha256": "9fab7c2c76e0004fd1fea0e435189e279c49190cd16113240c08693d8c50256d",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.1-Windows.exe"
+    "version": "1.4.2",
+    "version_code": 6,
+    "file": "CampusTrade-1.4.2-Windows.exe",
+    "size": 36036747,
+    "sha256": "d80542fc961e8d05f05056fd2ba5640d3e1bebdb0b0ac9c667953f04247395ed",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.2-Windows.exe"
   },
   "android": {
-    "version": "1.4.1",
-    "version_code": 5,
-    "file": "CampusTradeMobile-1.4.1.apk",
-    "size": 54141,
-    "sha256": "166c859053d8a289f292c87c9d446503cecc472e8b36a331b52f04d9d9a0adc9",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.1.apk"
+    "version": "1.4.2",
+    "version_code": 6,
+    "file": "CampusTradeMobile-1.4.2.apk",
+    "size": 488385,
+    "sha256": "28dd91cbd0516dd72e2da6246fd8b62b575bbd27cf34d8970842ae1dc6c1f037",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.2.apk"
   },
   "local": {
     "available": true,
