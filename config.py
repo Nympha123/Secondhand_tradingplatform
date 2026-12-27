@@ -1,8 +1,12 @@
 """全局配置：路径、服务器默认地址、AI 接口参数。"""
 import json
+import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+if getattr(sys, "frozen", False):  # PyInstaller 打包后：data/config 放在 exe 同级目录
+    ROOT = Path(sys.executable).resolve().parent
+else:
+    ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data"
 DATA_DIR.mkdir(exist_ok=True)
 

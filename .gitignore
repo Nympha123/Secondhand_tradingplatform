@@ -9,3 +9,14 @@ config.json
 *.log
 pip-*/
 .acl-repair/
+
+.build-libs/
+build/
+dist/
+*.spec
+docs/backup/
+docs/report/
+docs/demo/
+.ptc-repl-*.js
+*.out
+*.err

@@ -1,8 +1,8 @@
-﻿"""主窗口内的页面：首页、收藏、我的发布、个人中心、设置。"""
+"""主窗口内的页面：首页、收藏、我的发布、个人中心、设置。"""
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QFrame, QGridLayout, QHBoxLayout,
-                             QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea,
-                             QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
+                             QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton,
+                             QScrollArea, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
 from client.ui.tasks import TaskRunner
 from client.ui.theme import ACCENT, DANGER, MUTED, SUCCESS
@@ -65,6 +65,9 @@ class HomePage(QWidget):
         self.sort = "new"
         self.keyword = ""
         self.semantic = False
+        self.condition = ""
+        self.min_price = None
+        self.max_price = None
         self._build()
         self.reload()
 
@@ -86,6 +89,7 @@ class HomePage(QWidget):
         self.sort_box.addItem("最新发布", "new")
         self.sort_box.addItem("价格从低到高", "price_asc")
         self.sort_box.addItem("价格从高到低", "price_desc")
+        self.sort_box.addItem("浏览最多", "views_desc")
         self.sort_box.setFixedWidth(150)
         self.sort_box.currentIndexChanged.connect(self._on_sort)
         head.addWidget(self.sort_box)
@@ -111,6 +115,44 @@ class HomePage(QWidget):
             chip_row.addWidget(chip)
         chip_row.addStretch(1)
         root.addLayout(chip_row)
+
+        # 筛选行：成色 + 价格区间
+        filter_row = QHBoxLayout()
+        filter_row.setSpacing(8)
+        cond_label = QLabel("成色")
+        cond_label.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        filter_row.addWidget(cond_label)
+        self.cond_filter = Combo()
+        self.cond_filter.addItem("全部")
+        self.cond_filter.addItems(["全新", "九成新", "八成新", "七成新", "有使用痕迹"])
+        self.cond_filter.setFixedWidth(110)
+        filter_row.addWidget(self.cond_filter)
+        price_label = QLabel("价格")
+        price_label.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        filter_row.addWidget(price_label)
+        self.min_price_input = QLineEdit()
+        self.min_price_input.setPlaceholderText("最低")
+        self.min_price_input.setFixedWidth(70)
+        filter_row.addWidget(self.min_price_input)
+        dash = QLabel("—")
+        dash.setStyleSheet(f"color:{MUTED};")
+        filter_row.addWidget(dash)
+        self.max_price_input = QLineEdit()
+        self.max_price_input.setPlaceholderText("最高")
+        self.max_price_input.setFixedWidth(70)
+        filter_row.addWidget(self.max_price_input)
+        self.apply_filter_btn = QPushButton("应用筛选")
+        self.apply_filter_btn.setProperty("role", "ghost")
+        self.apply_filter_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.apply_filter_btn.clicked.connect(self._apply_filters)
+        filter_row.addWidget(self.apply_filter_btn)
+        self.clear_filter_btn = QPushButton("清空条件")
+        self.clear_filter_btn.setProperty("role", "link")
+        self.clear_filter_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.clear_filter_btn.clicked.connect(self._clear_filters)
+        filter_row.addWidget(self.clear_filter_btn)
+        filter_row.addStretch(1)
+        root.addLayout(filter_row)
 
         self.result = ResultArea()
         self.result.product_clicked.connect(self.product_clicked)
@@ -142,6 +184,48 @@ class HomePage(QWidget):
         self.category = "全部"
         for btn in self.chip_group.buttons():
             btn.setChecked(btn.text() == "全部")
+        self.condition = ""
+        self.min_price = None
+        self.max_price = None
+        self.cond_filter.setCurrentIndex(0)
+        self.min_price_input.clear()
+        self.max_price_input.clear()
+        self.reload()
+
+    def _apply_filters(self):
+        def num(text):
+            text = text.strip()
+            if not text:
+                return None
+            try:
+                value = float(text)
+            except ValueError:
+                return "bad"
+            return value
+
+        lo = num(self.min_price_input.text())
+        hi = num(self.max_price_input.text())
+        if lo == "bad" or hi == "bad":
+            self.subtitle.setText("价格请填写数字")
+            return
+        if lo is not None and hi is not None and lo > hi:
+            lo, hi = hi, lo
+            self.min_price_input.setText(str(int(lo)))
+            self.max_price_input.setText(str(int(hi)))
+        self.min_price = lo
+        self.max_price = hi
+        cond = self.cond_filter.currentText()
+        self.condition = "" if cond == "全部" else cond
+        self.semantic = False
+        self.reload()
+
+    def _clear_filters(self):
+        self.condition = ""
+        self.min_price = None
+        self.max_price = None
+        self.cond_filter.setCurrentIndex(0)
+        self.min_price_input.clear()
+        self.max_price_input.clear()
         self.reload()
 
     def reload(self):
@@ -149,14 +233,16 @@ class HomePage(QWidget):
         self.subtitle.setText("")
         if self.semantic:
             self.title.setText("语义搜索")
-            self.subtitle.setText(f"“{self.keyword}”—— 关键词召回 + AI 相关度排序")
+            self.subtitle.setText(f"“{self.keyword}”—— 正在理解需求…")
             self.tasks.run(lambda: self.client.call("search.semantic", query=self.keyword),
                            self._on_semantic, self._on_error)
             return
         self.title.setText("校园好物" if not self.keyword else "搜索结果")
         if self.keyword:
             self.subtitle.setText(f"关键词：{self.keyword}")
-        params = {"category": self.category, "keyword": self.keyword, "sort": self.sort}
+        params = {"category": self.category, "keyword": self.keyword, "sort": self.sort,
+                  "condition": self.condition, "min_price": self.min_price,
+                  "max_price": self.max_price}
         self.tasks.run(lambda: self.client.call("product.list", **params),
                        self._on_list, self._on_error)
 
@@ -177,8 +263,20 @@ class HomePage(QWidget):
     def _on_semantic(self, data):
         items = data.get("items") or []
         source = "AI 重排" if data.get("source") == "ai" else "关键词匹配"
-        self.subtitle.setText(f"{len(items)} 条结果 · {source}")
-        self.result.show_items(items, "没有理解你的需求", "试着描述得更具体一些，例如“便宜点的降噪耳机”")
+        intent = data.get("intent") or {}
+        bits = []
+        kw = intent.get("keywords") or self.keyword
+        bits.append(f"「{kw}」")
+        if intent.get("category"):
+            bits.append(str(intent["category"]))
+        if intent.get("condition"):
+            bits.append(str(intent["condition"]))
+        if intent.get("min_price") is not None:
+            bits.append(f"≥¥{float(intent['min_price']):g}")
+        if intent.get("max_price") is not None:
+            bits.append(f"≤¥{float(intent['max_price']):g}")
+        self.subtitle.setText(f"{len(items)} 条 · {source} · 理解为：" + " ".join(bits))
+        self.result.show_items(items, "没有理解你的需求", "试着描述得更具体一些，例如“300 以内九成新的耳机”")
 
     def _on_error(self, code, message):
         self.subtitle.setText(message)
@@ -233,6 +331,7 @@ class MyProductsPage(QWidget):
         super().__init__(parent)
         self.client = client
         self.tasks = TaskRunner(self)
+        self._all_items = []
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(14)
@@ -245,6 +344,14 @@ class MyProductsPage(QWidget):
         head.addSpacing(8)
         head.addWidget(self.count)
         head.addStretch(1)
+        self.status_filter = Combo()
+        self.status_filter.addItem("全部状态", "all")
+        self.status_filter.addItem("在售", "on_sale")
+        self.status_filter.addItem("已预订", "reserved")
+        self.status_filter.addItem("已售出", "sold")
+        self.status_filter.setFixedWidth(110)
+        self.status_filter.currentIndexChanged.connect(lambda _i: self._render())
+        head.addWidget(self.status_filter)
         publish = QPushButton("＋ 发布新商品")
         publish.setProperty("role", "primary")
         publish.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -271,7 +378,12 @@ class MyProductsPage(QWidget):
                        self._on_list, lambda c, m: None)
 
     def _on_list(self, data):
-        items = data.get("items") or []
+        self._all_items = data.get("items") or []
+        self._render()
+
+    def _render(self):
+        wanted = self.status_filter.currentData() or "all"
+        items = [p for p in self._all_items if wanted == "all" or p.get("status") == wanted]
         self.count.setText(f"{len(items)} 件")
         while self.list_layout.count() > 1:
             item = self.list_layout.takeAt(0)
@@ -293,9 +405,12 @@ class MyProductsPage(QWidget):
         title.setStyleSheet("font-weight:600; font-size:10.5pt;")
         layout.addWidget(title, 1)
 
-        status = "在售" if product.get("status") == "on_sale" else "已下架"
+        status = product.get("status_text") or {"on_sale": "在售", "reserved": "已预订",
+                                                 "sold": "已售出"}.get(product.get("status"), "已下架")
+        sb, sf = {"在售": ("#EAFBF1", "#12B76A"), "已预订": ("#FFF4E5", "#B54708"),
+                  "已售出": ("#F2F3F7", "#7A8194")}.get(status, ("#F2F3F7", "#7A8194"))
         chip = QLabel(status)
-        chip.setStyleSheet("background:#EAFBF1; color:#12B76A; border-radius:9px;"
+        chip.setStyleSheet(f"background:{sb}; color:{sf}; border-radius:9px;"
                            "padding:2px 9px; font-size:8.5pt;")
         layout.addWidget(chip)
 
@@ -502,12 +617,32 @@ class ProfilePage(QWidget):
         self.recent_layout.setSpacing(6)
         recent_layout.addLayout(self.recent_layout)
         root.addWidget(recent)
+
+        senti = QFrame()
+        senti.setObjectName("Panel")
+        senti_layout = QVBoxLayout(senti)
+        senti_layout.setContentsMargins(22, 18, 22, 18)
+        senti_layout.setSpacing(8)
+        senti_head = QHBoxLayout()
+        senti_title = QLabel("留言情感分布")
+        senti_title.setObjectName("H2")
+        senti_head.addWidget(senti_title)
+        senti_head.addStretch(1)
+        senti_hint = QLabel("买家给你的留言 · 正面 / 中性 / 负面")
+        senti_hint.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        senti_head.addWidget(senti_hint)
+        senti_layout.addLayout(senti_head)
+        self.senti_bars = QVBoxLayout()
+        self.senti_bars.setSpacing(6)
+        senti_layout.addLayout(self.senti_bars)
+        root.addWidget(senti)
         root.addStretch(1)
 
     def refresh(self, user, stats, ai_ready):
         initial = (user.get("nickname") or user.get("username") or "?")[0]
         self.avatar.setText(initial)
         self.load_recent()
+        self.load_sentiment()
         self.nickname.setText(user.get("nickname", ""))
         self.username.setText(f"@{user.get('username', '')} · 注册于 {short_time(user.get('created_at', ''))}")
         while self.stats_layout.count():
@@ -573,6 +708,168 @@ class ProfilePage(QWidget):
             row = RecentRow(product)
             row.clicked.connect(self.product_clicked)
             self.recent_layout.addWidget(row)
+
+    # ---------------------------------------------------------- 留言情感看板
+    def load_sentiment(self):
+        self.tasks.run(lambda: self.client.call("stats.sentiment"),
+                       self._on_sentiment, lambda c, m: None)
+
+    def _on_sentiment(self, data):
+        counts = data.get("counts") or {}
+        total = int(data.get("total") or 0)
+        while self.senti_bars.count():
+            item = self.senti_bars.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        if not total:
+            hint = QLabel("还没有收到买家留言；有人咨询后这里会显示正 / 中 / 负占比。")
+            hint.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+            self.senti_bars.addWidget(hint)
+            return
+        for label, color in (("正面", "#12B76A"), ("中性", "#F79009"), ("负面", "#D92D20")):
+            n = int(counts.get(label, 0))
+            row = QHBoxLayout()
+            row.setSpacing(8)
+            name = QLabel(label)
+            name.setFixedWidth(30)
+            name.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+            row.addWidget(name)
+            bar = QProgressBar()
+            bar.setRange(0, total)
+            bar.setValue(n)
+            bar.setTextVisible(False)
+            bar.setFixedHeight(10)
+            bar.setStyleSheet(
+                f"QProgressBar {{ background:#F2F3F7; border:none; border-radius:5px; }} "
+                f"QProgressBar::chunk {{ background:{color}; border-radius:5px; }}")
+            row.addWidget(bar, 1)
+            pct = round(n * 100 / total) if total else 0
+            cnt = QLabel(f"{n} 条 · {pct}%")
+            cnt.setFixedWidth(80)
+            cnt.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            cnt.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+            row.addWidget(cnt)
+            holder = QWidget()
+            holder.setLayout(row)
+            self.senti_bars.addWidget(holder)
+
+
+class _ClickFrame(QFrame):
+    clicked = pyqtSignal(int)
+
+    def __init__(self, pid, parent=None):
+        super().__init__(parent)
+        self._pid = int(pid)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit(self._pid)
+        super().mouseReleaseEvent(event)
+
+
+class MessagesPage(QWidget):
+    """我的消息：按商品聚合的会话列表，弹开后自动已读。"""
+
+    product_clicked = pyqtSignal(int)
+
+    def __init__(self, client, parent=None):
+        super().__init__(parent)
+        self.client = client
+        self.tasks = TaskRunner(self)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(14)
+
+        head = QHBoxLayout()
+        title = QLabel("我的消息")
+        title.setObjectName("H1")
+        head.addWidget(title)
+        self.count = QLabel("")
+        self.count.setObjectName("Muted")
+        head.addSpacing(8)
+        head.addWidget(self.count)
+        head.addStretch(1)
+        refresh = QPushButton("刷新")
+        refresh.setProperty("role", "ghost")
+        refresh.setCursor(Qt.CursorShape.PointingHandCursor)
+        refresh.clicked.connect(self.reload)
+        head.addWidget(refresh)
+        root.addLayout(head)
+
+        self.list_widget = QWidget()
+        self.list_layout = QVBoxLayout(self.list_widget)
+        self.list_layout.setContentsMargins(0, 0, 0, 0)
+        self.list_layout.setSpacing(10)
+        self.list_layout.addStretch(1)
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setWidget(self.list_widget)
+        root.addWidget(self.scroll, 1)
+
+        self.empty = EmptyState("还没有消息", "在商品详情页给卖家留个言，对方回复后会出现在这里")
+        root.addWidget(self.empty, 1)
+        self.empty.hide()
+
+    def reload(self):
+        self.tasks.run(lambda: self.client.call("message.inbox"),
+                       self._on_list, lambda c, m: None)
+
+    def _on_list(self, data):
+        items = data.get("items") or []
+        unread = int(data.get("unread") or 0)
+        self.count.setText(f"{len(items)} 个会话 · {unread} 条未读" if unread else f"{len(items)} 个会话")
+        while self.list_layout.count() > 1:
+            item = self.list_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        self.empty.setVisible(not items)
+        self.scroll.setVisible(bool(items))
+        for conv in items:
+            self.list_layout.insertWidget(self.list_layout.count() - 1, self._row(conv))
+
+    def _row(self, conv: dict) -> QWidget:
+        row = _ClickFrame(conv.get("product_id", 0))
+        row.setObjectName("Panel")
+        row.clicked.connect(self.product_clicked.emit)
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(16, 12, 16, 12)
+        layout.setSpacing(12)
+
+        title = QLabel(conv.get("title", "（商品已删除）"))
+        title.setStyleSheet("font-weight:600; font-size:10.5pt;")
+        layout.addWidget(title, 1)
+
+        last = conv.get("last_content", "")
+        if len(last) > 34:
+            last = last[:34] + "…"
+        prefix = "我：" if conv.get("last_is_mine") else f"{conv.get('last_from', '')}："
+        snip = QLabel(prefix + last)
+        snip.setStyleSheet(f"color:{MUTED}; font-size:9.5pt;")
+        snip.setFixedWidth(330)
+        layout.addWidget(snip)
+
+        time = QLabel(short_time(conv.get("last_time", "")))
+        time.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
+        time.setFixedWidth(100)
+        layout.addWidget(time)
+
+        if conv.get("unread"):
+            badge = QLabel(f"{conv['unread']} 未读")
+            badge.setStyleSheet("background:#F2453D; color:white; border-radius:9px;"
+                                "padding:2px 8px; font-size:8.5pt;")
+            layout.addWidget(badge)
+        else:
+            badge = QLabel("已读")
+            badge.setStyleSheet("background:#F2F3F7; color:#7A8194; border-radius:9px;"
+                                "padding:2px 8px; font-size:8.5pt;")
+            layout.addWidget(badge)
+
+        view = QPushButton("查看")
+        view.setProperty("role", "ghost")
+        view.clicked.connect(lambda _, pid=conv["product_id"]: self.product_clicked.emit(int(pid)))
+        layout.addWidget(view)
+        return row
 
 
 class SettingsPage(QWidget):

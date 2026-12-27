@@ -1,16 +1,17 @@
-"""主窗口：顶部搜索栏 + 左侧导航 + 四个功能页面。"""
-from PyQt6.QtCore import Qt, pyqtSignal
+"""主窗口：顶部搜索栏 + 左侧导航 + 六个功能页面。"""
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton,
-                             QStackedWidget, QVBoxLayout, QWidget)
+                             QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
 from client.ui.dialogs import AssistantDialog, DetailDialog, PublishDialog
-from client.ui.pages import (FavoritesPage, HomePage, MyProductsPage, ProfilePage,
-                             SettingsPage)
+from client.ui.pages import (FavoritesPage, HomePage, MessagesPage, MyProductsPage,
+                             ProfilePage, SettingsPage)
 from client.ui.tasks import TaskRunner
 from client.ui.theme import ACCENT, ACCENT_SOFT, MUTED, repolish
 from client.ui.widgets import Toast, hdivider
 
-NAV_ITEMS = ["首页", "我的收藏", "我的发布", "个人中心", "设置"]
+NAV_ITEMS = ["首页", "我的收藏", "我的发布", "我的消息", "个人中心", "设置"]
+PAGE_HOME, PAGE_FAVORITES, PAGE_MINE, PAGE_MESSAGES, PAGE_PROFILE, PAGE_SETTINGS = range(6)
 
 
 class MainWindow(QMainWindow):
@@ -23,6 +24,8 @@ class MainWindow(QMainWindow):
         self.meta = {"categories": [], "conditions": [], "ai_ready": False}
         self.pages = []
         self.nav_buttons = []
+        self.unread = 0
+        self._unread_busy = False
 
         self.setWindowTitle("校园易物 · 校园二手交易平台")
         self.resize(1320, 860)
@@ -31,6 +34,10 @@ class MainWindow(QMainWindow):
         self._load_meta()
         self._refresh_profile()
         self.home.reload()
+        self._refresh_unread()
+        self._unread_timer = QTimer(self)
+        self._unread_timer.timeout.connect(self._refresh_unread)
+        self._unread_timer.start(15000)
 
     # ------------------------------------------------------------------ 构建
     def _build(self):
@@ -113,7 +120,7 @@ class MainWindow(QMainWindow):
             "QPushButton { background:#EEF0FF; color:#4F46E5; border:none; border-radius:19px;"
             "font-size:12pt; font-weight:700; }"
             "QPushButton:hover { background:#E0E4FF; }")
-        self.avatar_btn.clicked.connect(lambda: self.switch_page(3))
+        self.avatar_btn.clicked.connect(lambda: self.switch_page(PAGE_PROFILE))
         layout.addWidget(self.avatar_btn)
         return header
 
@@ -191,9 +198,15 @@ class MainWindow(QMainWindow):
         self.home = HomePage(self.client)
         self.favorites = FavoritesPage(self.client)
         self.my_products = MyProductsPage(self.client)
+        self.messages = MessagesPage(self.client)
         self.profile = ProfilePage(self.client)
+        profile_scroll = QScrollArea()
+        profile_scroll.setWidgetResizable(True)
+        profile_scroll.setWidget(self.profile)
+        profile_scroll.setObjectName("ProfileScroll")
         self.settings = SettingsPage(self.client)
-        self.pages = [self.home, self.favorites, self.my_products, self.profile, self.settings]
+        self.pages = [self.home, self.favorites, self.my_products, self.messages,
+                      profile_scroll, self.settings]
         for page in self.pages:
             self.stack.addWidget(page)
 
@@ -203,8 +216,9 @@ class MainWindow(QMainWindow):
         self.favorites.favorite_clicked.connect(self.toggle_favorite)
         self.my_products.product_clicked.connect(self.open_detail)
         self.my_products.publish_requested.connect(self.open_publish)
+        self.messages.product_clicked.connect(self.open_detail)
         self.profile.product_clicked.connect(self.open_detail)
-        self.profile.show_all_requested.connect(lambda: self.switch_page(2))
+        self.profile.show_all_requested.connect(lambda: self.switch_page(PAGE_MINE))
         self.settings.changed.connect(self._on_settings_changed)
 
         layout.addWidget(self.stack)
@@ -216,14 +230,34 @@ class MainWindow(QMainWindow):
         for i, btn in enumerate(self.nav_buttons):
             btn.setProperty("active", i == index)
             repolish(btn)
-        if index == 1:
+        if index == PAGE_FAVORITES:
             self.favorites.reload()
-        elif index == 2:
+        elif index == PAGE_MINE:
             self.my_products.reload()
-        elif index == 3:
+        elif index == PAGE_MESSAGES:
+            self.messages.reload()
+        elif index == PAGE_PROFILE:
             self._refresh_profile()
-        elif index == 4:
+        elif index == PAGE_SETTINGS:
             self.settings.reload()
+
+    def _refresh_unread(self):
+        """轮询未读消息数，更新左侧导航上的提醒。"""
+        if self._unread_busy:
+            return
+        self._unread_busy = True
+
+        def ok(data):
+            self._unread_busy = False
+            self.unread = int(data.get("count") or 0)
+            btn = self.nav_buttons[PAGE_MESSAGES]
+            btn.setText(f"    我的消息  ● {self.unread}" if self.unread else "    我的消息")
+            repolish(btn)
+
+        def fail(code, message):
+            self._unread_busy = False
+
+        self.tasks.run(lambda: self.client.call("message.unread"), ok, fail)
 
     def _load_meta(self):
         def ok(data):
@@ -274,6 +308,7 @@ class MainWindow(QMainWindow):
         dialog = DetailDialog(self.client, product_id, self)
         dialog.changed.connect(self.refresh_all)
         dialog.exec()
+        self._refresh_unread()
 
     def open_publish(self):
         if not self.meta.get("categories"):
@@ -283,7 +318,7 @@ class MainWindow(QMainWindow):
         if dialog.exec():
             self.toast.show_text("发布成功，已上架")
             self.home.reload()
-            if self.stack.currentIndex() == 2:
+            if self.stack.currentIndex() == PAGE_MINE:
                 self.my_products.reload()
             self._refresh_profile()
 
@@ -298,17 +333,20 @@ class MainWindow(QMainWindow):
             self.toast.show_text("收藏状态已同步")
         else:
             self.toast.show_text("已收藏" if on else "已取消收藏")
-        if self.stack.currentIndex() == 1:
+        if self.stack.currentIndex() == PAGE_FAVORITES:
             self.favorites.reload()
         self._refresh_profile()
 
     def refresh_all(self):
         self.home.reload()
-        if self.stack.currentIndex() == 1:
+        if self.stack.currentIndex() == PAGE_FAVORITES:
             self.favorites.reload()
-        if self.stack.currentIndex() == 2:
+        if self.stack.currentIndex() == PAGE_MINE:
             self.my_products.reload()
+        if self.stack.currentIndex() == PAGE_MESSAGES:
+            self.messages.reload()
         self._refresh_profile()
+        self._refresh_unread()
 
     def open_assistant(self):
         dialog = AssistantDialog(self.client, parent=self)

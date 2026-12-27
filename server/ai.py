@@ -232,3 +232,160 @@ class AIClient:
             return None
         valid = {it["id"] for it in items}
         return [int(i) for i in ids if isinstance(i, (int, float)) and int(i) in valid]
+
+    # ------------------------------------------------------------- 智能估价
+    CATEGORY_BASE = {"教材书籍": 60, "数码电子": 400, "生活用品": 120, "运动器材": 150,
+                     "服饰鞋包": 200, "乐器文娱": 300, "其他": 100}
+    CONDITION_RATE = {"全新": 1.0, "九成新": 0.75, "八成新": 0.6, "七成新": 0.45, "有使用痕迹": 0.3}
+
+    def estimate_price(self, title, category, condition, description="", market=None):
+        """返回 (low, high, reason, source)。有 Key 用模型，没有则按分类基准与成色折算。"""
+        market = list(market or [])
+        if self.available:
+            prompt = (f"商品：{title}\n分类：{category}\n成色：{condition}\n"
+                      f"补充描述：{(description or '无')[:200]}\n"
+                      "请给出校园二手交易中这件商品的合理建议价格区间（人民币元）和一句简短理由。"
+                      "只输出 JSON：{\"low\": 数字, \"high\": 数字, \"reason\": \"不超过60字的中文理由\"}")
+            raw = self._chat(
+                [{"role": "system", "content": "你是校园二手交易平台的估价助手，只输出 JSON。"},
+                 {"role": "user", "content": prompt}],
+                temperature=0.2, max_tokens=200)
+            parsed = self._parse_estimate(raw)
+            if parsed:
+                return parsed + ("ai",)
+        # 本地兜底：用同分类在售商品中位数做锚点，按成色折价
+        base = None
+        if market:
+            ordered = sorted(float(p) for p in market)
+            base = ordered[len(ordered) // 2]
+        if not base:
+            base = self.CATEGORY_BASE.get(category, 100)
+        rate = self.CONDITION_RATE.get(condition, 0.6)
+        anchor = base * min(1.0, rate / 0.75) if market else base * rate
+        low = max(1, int(round(anchor * 0.85)))
+        high = max(low + 1, int(round(anchor * 1.15)))
+        source_note = f"同分类在售 {len(market)} 件的中位价 {base:g} 元" if market else f"{category}类参考基准"
+        reason = f"参考{source_note}，结合“{condition}”成色折价估算。"
+        return low, high, reason, "local"
+
+    @staticmethod
+    def _parse_estimate(raw):
+        if not raw:
+            return None
+        m = re.search(r"\{.*\}", raw, re.S)
+        if not m:
+            return None
+        try:
+            obj = json.loads(m.group(0))
+            low = int(round(float(obj["low"])))
+            high = int(round(float(obj["high"])))
+        except (json.JSONDecodeError, KeyError, TypeError, ValueError):
+            return None
+        if low <= 0 or high <= 0:
+            return None
+        if low > high:
+            low, high = high, low
+        reason = str(obj.get("reason", "")).strip()[:120] or "模型给出的参考区间"
+        return low, high, reason
+
+    # ------------------------------------------------- 自然语言搜索意图解析
+    def parse_query(self, query):
+        """把自然语言搜索词解析成结构化过滤条件。"""
+        if self.available:
+            prompt = ("把下面这句找商品的话解析成 JSON："
+                      '{"keywords":"核心商品词","category":"教材书籍|数码电子|生活用品|运动器材|服饰鞋包|乐器文娱|其他 之一或空串",'
+                      '"condition":"全新|九成新|八成新|七成新|有使用痕迹 之一或空串",'
+                      '"min_price":数字或null,"max_price":数字或null}。'
+                      "只输出 JSON，不要解释。\n用户：" + query)
+            raw = self._chat(
+                [{"role": "system", "content": "你只输出 JSON。"}, {"role": "user", "content": prompt}],
+                temperature=0, max_tokens=150)
+            parsed = self._parse_query_json(raw)
+            if parsed:
+                return parsed
+        return self._local_parse_query(query)
+
+    CATEGORIES = ("教材书籍", "数码电子", "生活用品", "运动器材", "服饰鞋包", "乐器文娱", "其他")
+    CONDITIONS = ("全新", "九成新", "八成新", "七成新", "有使用痕迹")
+
+    def _parse_query_json(self, raw):
+        if not raw:
+            return None
+        m = re.search(r"\{.*\}", raw, re.S)
+        if not m:
+            return None
+        try:
+            obj = json.loads(m.group(0))
+        except json.JSONDecodeError:
+            return None
+        if not isinstance(obj, dict):
+            return None
+
+        def num(v):
+            try:
+                return float(v) if v not in (None, "") else None
+            except (TypeError, ValueError):
+                return None
+
+        category = str(obj.get("category") or "").strip()
+        condition = str(obj.get("condition") or "").strip()
+        return {
+            "keywords": str(obj.get("keywords") or "").strip(),
+            "category": category if category in self.CATEGORIES else "",
+            "condition": condition if condition in self.CONDITIONS else "",
+            "min_price": num(obj.get("min_price")),
+            "max_price": num(obj.get("max_price")),
+            "source": "ai",
+        }
+
+    def _local_parse_query(self, query):
+        text = query.strip()
+        max_price = min_price = None
+
+        def take(pattern, group=1):
+            nonlocal text
+            m = re.search(pattern, text)
+            if m:
+                return m
+            return None
+
+        m = re.search(r"(\d+(?:\.\d+)?)\s*(?:元|块)?\s*(?:以内|以下|之内|内|左右)", text)
+        if m:
+            max_price = float(m.group(1))
+            text = text[:m.start()] + " " + text[m.end():]
+        m = re.search(r"(?:预算|不超过|最多|低于|小于|≤|<=)\s*(\d+(?:\.\d+)?)", text)
+        if m:
+            max_price = float(m.group(1))
+            text = text[:m.start()] + " " + text[m.end():]
+        m = re.search(r"(?:高于|大于|至少|起)\s*(\d+(?:\.\d+)?)", text)
+        if m:
+            min_price = float(m.group(1))
+            text = text[:m.start()] + " " + text[m.end():]
+        m = re.search(r"(\d+(?:\.\d+)?)\s*[-~到至]\s*(\d+(?:\.\d+)?)\s*(?:元|块)?", text)
+        if m:
+            min_price = float(m.group(1))
+            max_price = float(m.group(2))
+            text = text[:m.start()] + " " + text[m.end():]
+        if max_price is not None and min_price is not None and min_price > max_price:
+            min_price, max_price = max_price, min_price
+
+        condition = ""
+        for c in self.CONDITIONS:
+            if c in text:
+                condition = c
+                text = text.replace(c, " ")
+        category = ""
+        for c in self.CATEGORIES:
+            if c in text:
+                category = c
+                text = text.replace(c, " ")
+        stopwords = ("我想找", "想找", "求购", "有没有", "有没有人", "便宜点的", "便宜点", "便宜的", "实惠的",
+                     "好用的", "二手的", "二手", "左右的", "左右", "的", "吗", "呀", "啊", "求")
+        keywords = text
+        for w in stopwords:
+            keywords = keywords.replace(w, " ")
+        keywords = " ".join(keywords.split()).strip(" ，。,.!！？?")
+        if not keywords:
+            keywords = query
+        return {"keywords": keywords, "category": category, "condition": condition,
+                "min_price": min_price, "max_price": max_price, "source": "rules"}

@@ -44,12 +44,22 @@ CREATE TABLE IF NOT EXISTS messages (
     to_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     content    TEXT NOT NULL,
     sentiment  TEXT NOT NULL DEFAULT '',
+    is_read    INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
     token      TEXT PRIMARY KEY,
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS product_images (
+    product_id INTEGER PRIMARY KEY REFERENCES products(id) ON DELETE CASCADE,
+    mime       TEXT NOT NULL DEFAULT 'image/jpeg',
+    data       TEXT NOT NULL,
+    thumb      TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
@@ -83,8 +93,55 @@ class Database:
         self.path = str(path)
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         self._local = threading.local()
+        self.fts_enabled = False
         with self.connect() as conn:
             conn.executescript(SCHEMA)
+            self._migrate(conn)
+            self._init_fts(conn)
+
+    @staticmethod
+    def _migrate(conn):
+        """老库升级：补上后加的列（新库由 SCHEMA 直接建好）。"""
+        def has_column(table, column):
+            return any(row[1] == column for row in conn.execute(f"PRAGMA table_info({table})"))
+
+        if not has_column("messages", "is_read"):
+            conn.execute("ALTER TABLE messages ADD COLUMN is_read INTEGER NOT NULL DEFAULT 0")
+        if not has_column("sessions", "expires_at"):
+            conn.execute("ALTER TABLE sessions ADD COLUMN expires_at TEXT")
+        conn.commit()
+
+    def _init_fts(self, conn):
+        """尽量启用 FTS5 三元组索引（中文子串检索）；不可用时自动退回 LIKE。"""
+        try:
+            conn.execute(
+                "CREATE VIRTUAL TABLE IF NOT EXISTS products_fts USING fts5("
+                "title, description, tags, category, tokenize='trigram')")
+            conn.execute(
+                "CREATE TRIGGER IF NOT EXISTS products_fts_ai AFTER INSERT ON products BEGIN "
+                "INSERT INTO products_fts(rowid, title, description, tags, category) "
+                "VALUES (new.id, new.title, new.description, new.tags, new.category); END")
+            conn.execute(
+                "CREATE TRIGGER IF NOT EXISTS products_fts_ad AFTER DELETE ON products BEGIN "
+                "DELETE FROM products_fts WHERE rowid = old.id; END")
+            conn.execute(
+                "CREATE TRIGGER IF NOT EXISTS products_fts_au AFTER UPDATE OF title, description, "
+                "tags, category ON products BEGIN "
+                "DELETE FROM products_fts WHERE rowid = old.id; "
+                "INSERT INTO products_fts(rowid, title, description, tags, category) "
+                "VALUES (new.id, new.title, new.description, new.tags, new.category); END")
+            # 首次启用或索引缺失时重建一次
+            n_src = conn.execute("SELECT COUNT(*) FROM products").fetchone()[0]
+            n_fts = conn.execute("SELECT COUNT(*) FROM products_fts").fetchone()[0]
+            if n_src != n_fts:
+                conn.execute("DELETE FROM products_fts")
+                conn.execute(
+                    "INSERT INTO products_fts(rowid, title, description, tags, category) "
+                    "SELECT id, title, description, tags, category FROM products")
+            conn.commit()
+            self.fts_enabled = True
+        except sqlite3.Error:
+            self.fts_enabled = False
 
     def connect(self):
         conn = getattr(self._local, "conn", None)

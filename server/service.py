@@ -1,4 +1,7 @@
-﻿"""业务逻辑层：把每个 action 映射到一个方法，负责校验、SQL 与权限判断。"""
+"""业务逻辑层：把每个 action 映射到一个方法，负责校验、SQL 与权限判断。"""
+import base64
+import binascii
+import re
 import secrets
 from common.protocol import ApiError
 from server.ai import AIClient
@@ -6,15 +9,30 @@ from server.db import hash_password, verify_password
 
 CATEGORIES = ["教材书籍", "数码电子", "生活用品", "运动器材", "服饰鞋包", "乐器文娱", "其他"]
 CONDITIONS = ["全新", "九成新", "八成新", "七成新", "有使用痕迹"]
+STATUSES = ["on_sale", "reserved", "sold"]
+STATUS_TEXT = {"on_sale": "在售", "reserved": "已预订", "sold": "已售出"}
 SORTS = {"new": "p.created_at DESC, p.id DESC",
          "price_asc": "p.price ASC, p.id DESC",
-         "price_desc": "p.price DESC, p.id DESC"}
+         "price_desc": "p.price DESC, p.id DESC",
+         "views_desc": "p.views DESC, p.id DESC"}
 
 PRODUCT_SQL = """
 SELECT p.*, u.nickname AS seller_nickname,
-       (SELECT COUNT(*) FROM favorites f WHERE f.product_id = p.id) AS favorite_count
+       (SELECT COUNT(*) FROM favorites f WHERE f.product_id = p.id) AS favorite_count,
+       i.thumb AS thumb, i.mime AS image_mime
 FROM products p JOIN users u ON u.id = p.seller_id
+LEFT JOIN product_images i ON i.product_id = p.id
 """
+
+
+def _parse_price_arg(value):
+    """把可选的筛选参数转成 float；非法值当作未填。"""
+    if value in (None, ""):
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
 
 
 def _like(keyword: str) -> str:
@@ -34,6 +52,22 @@ def _user_public(row) -> dict:
             "nickname": row["nickname"], "created_at": row["created_at"]}
 
 
+def _check_image_b64(value) -> str:
+    """校验前端已压缩过的 JPEG（base64），空值表示不带图。"""
+    if not value:
+        return ""
+    text = str(value).strip()
+    if text.startswith("data:") and "," in text:
+        text = text.split(",", 1)[1]
+    try:
+        raw = base64.b64decode(text, validate=True)
+    except (binascii.Error, ValueError):
+        raise ApiError("BAD_IMAGE", "图片数据损坏，请重新选择")
+    if len(raw) > 2_000_000:
+        raise ApiError("BAD_IMAGE", "图片过大，请压缩后重试")
+    return text
+
+
 class Service:
     def __init__(self, db, ai, settings_store=None):
         self.db = db
@@ -50,14 +84,20 @@ class Service:
             "product.publish": self.publish_product,
             "product.mine": self.my_products,
             "product.delete": self.delete_product,
+            "product.set_status": self.set_product_status,
             "favorite.toggle": self.toggle_favorite,
             "favorite.list": self.list_favorites,
             "message.list": self.list_messages,
             "message.send": self.send_message,
+            "message.unread": self.unread_count,
+            "message.inbox": self.message_inbox,
+            "stats.sentiment": self.sentiment_stats,
             "search.semantic": self.semantic_search,
             "ai.describe": self.ai_describe,
             "ai.chat": self.ai_chat,
             "ai.sentiment": self.ai_sentiment,
+            "ai.estimate": self.ai_estimate,
+            "ai.parse_query": self.ai_parse_query,
             "meta.info": self.meta_info,
             "settings.get": self.settings_get,
             "settings.save": self.settings_save,
@@ -77,7 +117,8 @@ class Service:
         if not token:
             return None
         return self.db.query_one(
-            "SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?",
+            "SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id "
+            "WHERE s.token = ? AND (s.expires_at IS NULL OR s.expires_at > datetime('now','localtime'))",
             (token,),
         )
 
@@ -115,7 +156,11 @@ class Service:
         if not row or not verify_password(password, row["password_salt"], row["password_hash"]):
             raise ApiError("AUTH_FAILED", "用户名或密码不正确")
         token = secrets.token_hex(24)
-        self.db.execute("INSERT INTO sessions(token, user_id) VALUES(?,?)", (token, row["id"]))
+        # 会话 7 天过期；顺手清理已过期的旧令牌
+        self.db.execute("DELETE FROM sessions WHERE expires_at IS NOT NULL AND expires_at <= datetime('now','localtime')")
+        self.db.execute(
+            "INSERT INTO sessions(token, user_id, expires_at) VALUES(?,?, datetime('now','localtime','+7 days'))",
+            (token, row["id"]))
         return {"token": token, "user": _user_public(row)}
 
     def logout(self, ctx, d):
@@ -148,17 +193,43 @@ class Service:
         return {"ok": True}
 
     # ------------------------------------------------------------------ 商品
+    def _keyword_clause(self, keyword, params):
+        """关键词匹配：每个词都要命中（跨 标题/描述/标签/分类），≥3 字的词走 FTS5，其余走 LIKE。"""
+        tokens = [t for t in keyword.split() if t]
+        if not tokens:
+            return "1=1"
+        if self.db.fts_enabled and all(len(t) >= 3 for t in tokens):
+            expr = " AND ".join('"' + t.replace('"', '""') + '"' for t in tokens)
+            params.append(expr)
+            return "p.id IN (SELECT rowid FROM products_fts WHERE products_fts MATCH ?)"
+        parts = []
+        for token in tokens:
+            parts.append("(p.title LIKE ? ESCAPE '\\' OR p.description LIKE ? ESCAPE '\\' "
+                         "OR p.tags LIKE ? ESCAPE '\\')")
+            params += [_like(token)] * 3
+        return "(" + " AND ".join(parts) + ")"
+
     def list_products(self, ctx, d):
-        where, params = ["p.status = 'on_sale'"], []
+        where, params = ["p.status != 'sold'"], []
         category = str(d.get("category", "")).strip()
         keyword = str(d.get("keyword", "")).strip()
         if category and category != "全部":
             where.append("p.category = ?")
             params.append(category)
         if keyword:
-            where.append("(p.title LIKE ? ESCAPE '\\' OR p.description LIKE ? ESCAPE '\\' "
-                         "OR p.tags LIKE ? ESCAPE '\\')")
-            params += [_like(keyword)] * 3
+            where.append(self._keyword_clause(keyword, params))
+        condition = str(d.get("condition", "")).strip()
+        if condition and condition != "全部" and condition in CONDITIONS:
+            where.append("p.condition = ?")
+            params.append(condition)
+        min_price = _parse_price_arg(d.get("min_price"))
+        max_price = _parse_price_arg(d.get("max_price"))
+        if min_price is not None:
+            where.append("p.price >= ?")
+            params.append(min_price)
+        if max_price is not None:
+            where.append("p.price <= ?")
+            params.append(max_price)
         return self._page_products(ctx, where, params, d)
 
     def _page_products(self, ctx, where, params, d):
@@ -182,6 +253,9 @@ class Service:
             "status": row["status"], "views": row["views"], "created_at": row["created_at"],
             "seller_id": row["seller_id"], "seller_nickname": row["seller_nickname"],
             "favorite_count": row["favorite_count"],
+            "thumb": row.get("thumb") or "",
+            "has_image": bool(row.get("thumb")),
+            "status_text": STATUS_TEXT.get(row["status"], row["status"]),
             "summary": (row["description"] or "")[:60],
         }
 
@@ -210,6 +284,9 @@ class Service:
             "seller": {"id": row["seller_id"], "nickname": row["seller_nickname"]},
             "favorited": False,
         })
+        image = self.db.query_one("SELECT data, mime FROM product_images WHERE product_id = ?", (pid,))
+        product["image"] = image["data"] if image else ""
+        product["image_mime"] = image["mime"] if image else ""
         user = ctx.get("user")
         if user:
             product["favorited"] = bool(self.db.query_one(
@@ -240,10 +317,16 @@ class Service:
             raise ApiError("BAD_CONDITION", "请选择正确的成色")
         if not (0 < price <= 100000):
             raise ApiError("BAD_PRICE", "价格需在 0~100000 元之间")
+        image_b64 = _check_image_b64(d.get("image_b64"))
+        thumb_b64 = _check_image_b64(d.get("thumb_b64")) if image_b64 else ""
         pid = self.db.execute(
             "INSERT INTO products(seller_id, title, description, price, category, condition, tags) "
             "VALUES(?,?,?,?,?,?,?)",
             (user["id"], title, description, price, category, condition, tags))
+        if image_b64:
+            self.db.execute(
+                "INSERT OR REPLACE INTO product_images(product_id, mime, data, thumb) VALUES(?,?,?,?)",
+                (pid, "image/jpeg", image_b64, thumb_b64))
         return {"product_id": pid}
 
     def my_products(self, ctx, d):
@@ -261,6 +344,21 @@ class Service:
             raise ApiError("FORBIDDEN", "只能删除自己发布的商品")
         self.db.execute("DELETE FROM products WHERE id = ?", (pid,))
         return {"ok": True}
+
+    def set_product_status(self, ctx, d):
+        """卖家标记商品状态：在售 / 已预订 / 已售出。"""
+        user = self._require(ctx)
+        pid = int(d.get("product_id", 0) or 0)
+        status = str(d.get("status", "")).strip()
+        if status not in STATUSES:
+            raise ApiError("BAD_STATUS", "商品状态不合法")
+        row = self.db.query_one("SELECT seller_id FROM products WHERE id = ?", (pid,))
+        if not row:
+            raise ApiError("NOT_FOUND", "商品不存在")
+        if row["seller_id"] != user["id"]:
+            raise ApiError("FORBIDDEN", "只能修改自己发布的商品")
+        self.db.execute("UPDATE products SET status = ? WHERE id = ?", (status, pid))
+        return {"status": status, "status_text": STATUS_TEXT[status]}
 
     # ------------------------------------------------------------ 收藏 / 留言
     def toggle_favorite(self, ctx, d):
@@ -294,10 +392,49 @@ class Service:
             "SELECT m.*, u.nickname AS from_nickname FROM messages m "
             "JOIN users u ON u.id = m.from_id WHERE m.product_id = ? ORDER BY m.id",
             (pid,))
+        # 打开会话即视为已读：把发给我的未读标成已读
+        self.db.execute(
+            "UPDATE messages SET is_read = 1 WHERE product_id = ? AND to_id = ? AND is_read = 0",
+            (pid, user["id"]))
         return {"items": [{"id": r["id"], "from_id": r["from_id"],
                            "from_nickname": r["from_nickname"], "content": r["content"],
                            "sentiment": r["sentiment"], "created_at": r["created_at"],
                            "mine": r["from_id"] == user["id"]} for r in rows]}
+
+    def unread_count(self, ctx, d):
+        user = self._require(ctx)
+        row = self.db.query_one(
+            "SELECT COUNT(*) AS n FROM messages WHERE to_id = ? AND is_read = 0", (user["id"],))
+        return {"count": row["n"]}
+
+    def message_inbox(self, ctx, d):
+        """按商品聚合的会话列表：最后一条、未读数、对方昵称。"""
+        user = self._require(ctx)
+        uid = user["id"]
+        rows = self.db.query(
+            "SELECT m.product_id, p.title, p.status, MAX(m.id) AS last_id, "
+            "SUM(CASE WHEN m.to_id = ? AND m.is_read = 0 THEN 1 ELSE 0 END) AS unread "
+            "FROM messages m JOIN products p ON p.id = m.product_id "
+            "WHERE m.to_id = ? OR m.from_id = ? GROUP BY m.product_id ORDER BY last_id DESC",
+            (uid, uid, uid))
+        items = []
+        for r in rows:
+            last = self.db.query_one(
+                "SELECT m.content, m.created_at, m.from_id, u.nickname AS from_nickname "
+                "FROM messages m JOIN users u ON u.id = m.from_id WHERE m.id = ?", (r["last_id"],))
+            img = self.db.query_one(
+                "SELECT thumb FROM product_images WHERE product_id = ?", (r["product_id"],))
+            items.append({
+                "product_id": r["product_id"], "title": r["title"],
+                "status": r["status"], "status_text": STATUS_TEXT.get(r["status"], r["status"]),
+                "unread": r["unread"] or 0,
+                "last_content": last["content"] if last else "",
+                "last_time": last["created_at"] if last else "",
+                "last_from": last["from_nickname"] if last else "",
+                "last_is_mine": bool(last and last["from_id"] == uid),
+                "thumb": (img or {}).get("thumb", ""),
+            })
+        return {"items": items, "unread": sum(i["unread"] for i in items)}
 
     def send_message(self, ctx, d):
         user = self._require(ctx)
@@ -330,20 +467,29 @@ class Service:
         query = str(d.get("query", "")).strip()
         if not query:
             raise ApiError("BAD_REQUEST", "请输入搜索内容")
-        tokens = [_like(t) for t in query.replace("，", " ").split() if t]
-        if not tokens:
-            tokens = [_like(query)]
-        where = ["p.status = 'on_sale'"]
+        intent = self.ai.parse_query(query) or {}
+        keywords = str(intent.get("keywords") or "").strip() or query
+        where = ["p.status != 'sold'"]
         params = []
-        clause = " OR ".join(["p.title LIKE ? ESCAPE '\\' OR p.description LIKE ? ESCAPE '\\' "
-                              "OR p.tags LIKE ? ESCAPE '\\'"] * len(tokens))
-        for t in tokens:
-            params += [t, t, t]
-        where.append("(" + clause + ")")
+        where.append(self._keyword_clause(keywords, params))
+        if intent.get("category"):
+            where.append("p.category = ?")
+            params.append(intent["category"])
+        if intent.get("condition"):
+            where.append("p.condition = ?")
+            params.append(intent["condition"])
+        min_price = intent.get("min_price")
+        max_price = intent.get("max_price")
+        if min_price is not None:
+            where.append("p.price >= ?")
+            params.append(float(min_price))
+        if max_price is not None:
+            where.append("p.price <= ?")
+            params.append(float(max_price))
         candidates = self.db.query(PRODUCT_SQL + " WHERE " + " AND ".join(where) +
                                    " ORDER BY p.id DESC LIMIT 40", params)
         items = [self._product_card(r) for r in candidates]
-        ranked_ids = self.ai.rerank(query, items)
+        ranked_ids = self.ai.rerank(query, items) if items else None
         source = "keywords"
         if ranked_ids is not None:
             source = "ai"
@@ -351,7 +497,40 @@ class Service:
             items = [by_id[i] for i in ranked_ids if i in by_id]
         if ctx.get("user"):
             self._mark_favorites(ctx["user"]["id"], items)
-        return {"items": items, "source": source, "query": query}
+        return {"items": items, "source": source, "query": query, "intent": intent}
+
+    def ai_estimate(self, ctx, d):
+        self._require(ctx)
+        title = str(d.get("title", "")).strip()
+        if not title:
+            raise ApiError("BAD_REQUEST", "请先填写商品名称")
+        category = str(d.get("category", "其他")).strip()
+        condition = str(d.get("condition", "九成新")).strip()
+        description = str(d.get("description", ""))[:300]
+        market = [r["price"] for r in self.db.query(
+            "SELECT price FROM products WHERE category = ? AND status != 'sold' ORDER BY id DESC LIMIT 30",
+            (category,))]
+        low, high, reason, source = self.ai.estimate_price(
+            title, category, condition, description, market)
+        return {"low": low, "high": high, "reason": reason, "source": source}
+
+    def ai_parse_query(self, ctx, d):
+        query = str(d.get("query", "")).strip()
+        if not query:
+            raise ApiError("BAD_REQUEST", "请输入搜索内容")
+        return self.ai.parse_query(query)
+
+    def sentiment_stats(self, ctx, d):
+        """卖家看板：自己收到的留言中的情感分布。"""
+        user = self._require(ctx)
+        rows = self.db.query(
+            "SELECT sentiment, COUNT(*) AS n FROM messages WHERE to_id = ? GROUP BY sentiment",
+            (user["id"],))
+        counts = {"正面": 0, "中性": 0, "负面": 0}
+        for r in rows:
+            if r["sentiment"] in counts:
+                counts[r["sentiment"]] = r["n"]
+        return {"total": sum(counts.values()), "counts": counts}
 
     def ai_describe(self, ctx, d):
         self._require(ctx)

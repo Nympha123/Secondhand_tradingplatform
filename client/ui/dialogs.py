@@ -1,13 +1,16 @@
-﻿"""发布商品、商品详情、AI 客服三个对话框。"""
+"""发布商品、商品详情、AI 客服三个对话框。"""
+import base64
+
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
-from PyQt6.QtWidgets import (QDialog, QDoubleSpinBox, QFrame, QGridLayout,
+from PyQt6.QtGui import QImage, QPixmap
+from PyQt6.QtWidgets import (QDialog, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout,
                              QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
                              QSizePolicy, QTextEdit, QVBoxLayout, QWidget)
 
 from client.ui.tasks import TaskRunner
 from client.ui.theme import CATEGORY_COLORS, MUTED, PRICE, repolish
-from client.ui.widgets import (CategoryMark, ChatBubble, Combo, fmt_price, hdivider,
-                               short_time)
+from client.ui.widgets import (CategoryMark, ChatBubble, Combo, crop_cover, decode_pixmap,
+                               fmt_price, hdivider, short_time)
 
 
 class _BaseDialog(QDialog):
@@ -25,8 +28,11 @@ class PublishDialog(_BaseDialog):
         self.product_id = None
         self.categories = meta.get("categories") or ["其他"]
         self.conditions = meta.get("conditions") or ["九成新"]
+        self.image_b64 = ""
+        self.thumb_b64 = ""
+        self._estimate = None
         self.setWindowTitle("发布商品")
-        self.setFixedSize(600, 596)
+        self.setFixedSize(600, 838)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 20, 24, 18)
@@ -75,6 +81,52 @@ class PublishDialog(_BaseDialog):
         form.setColumnStretch(2, 1)
         root.addLayout(form)
 
+        # ---- 图片 + AI 估价 ----
+        img_row = QHBoxLayout()
+        img_row.setSpacing(10)
+        self.img_preview = QLabel("暂无图片")
+        self.img_preview.setFixedSize(120, 68)
+        self.img_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.img_preview.setStyleSheet(
+            "border:1px dashed #D6D9E4; border-radius:8px; color:#9AA0B4; font-size:8.5pt;")
+        img_row.addWidget(self.img_preview)
+        img_col = QVBoxLayout()
+        img_col.setSpacing(4)
+        img_btns = QHBoxLayout()
+        img_btns.setSpacing(6)
+        self.choose_img_btn = QPushButton("选择图片…")
+        self.choose_img_btn.setProperty("role", "ghost")
+        self.choose_img_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.choose_img_btn.clicked.connect(self.choose_image)
+        img_btns.addWidget(self.choose_img_btn)
+        self.remove_img_btn = QPushButton("移除")
+        self.remove_img_btn.setProperty("role", "link")
+        self.remove_img_btn.clicked.connect(self.remove_image)
+        self.remove_img_btn.hide()
+        img_btns.addWidget(self.remove_img_btn)
+        img_btns.addStretch(1)
+        img_col.addLayout(img_btns)
+        self.estimate_btn = QPushButton("AI 估价")
+        self.estimate_btn.setProperty("role", "ghost")
+        self.estimate_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.estimate_btn.clicked.connect(self.estimate_price)
+        img_col.addWidget(self.estimate_btn)
+        img_row.addLayout(img_col, 1)
+        root.addLayout(img_row)
+        est_row = QHBoxLayout()
+        est_row.setSpacing(6)
+        self.estimate_label = QLabel("图片可选；填写名称/成色后可用 AI 给一个参考价")
+        self.estimate_label.setWordWrap(True)
+        self.estimate_label.setStyleSheet(f"color:{MUTED}; font-size:8.5pt;")
+        est_row.addWidget(self.estimate_label, 1)
+        self.apply_price_btn = QPushButton("采用建议价")
+        self.apply_price_btn.setProperty("role", "link")
+        self.apply_price_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.apply_price_btn.clicked.connect(self.apply_estimated_price)
+        self.apply_price_btn.hide()
+        est_row.addWidget(self.apply_price_btn)
+        root.addLayout(est_row)
+
         desc_head = QHBoxLayout()
         desc_head.addWidget(self._label("商品描述"))
         desc_head.addStretch(1)
@@ -117,6 +169,89 @@ class PublishDialog(_BaseDialog):
         label = QLabel(text)
         label.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
         return label
+
+    # ------------------------------------------------------------ 图片
+    @staticmethod
+    def _encode_jpeg(image: QImage, quality: int) -> bytes:
+        from PyQt6.QtCore import QBuffer, QByteArray
+        data = QByteArray()
+        buf = QBuffer(data)
+        buf.open(QBuffer.OpenModeFlag.WriteOnly)
+        ok = image.save(buf, "JPEG", quality)
+        buf.close()
+        return bytes(data) if ok else b""
+
+    def choose_image(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "选择商品图片", "", "图片 (*.png *.jpg *.jpeg *.bmp *.webp)")
+        if not path:
+            return
+        image = QImage(path)
+        if image.isNull():
+            self.error.setText("这张图片无法读取，请换一张")
+            return
+        if image.width() > 1100 or image.height() > 1100:
+            image = image.scaled(1100, 1100, Qt.AspectRatioMode.KeepAspectRatio,
+                                 Qt.TransformationMode.SmoothTransformation)
+        full = self._encode_jpeg(image, 82)
+        thumb_img = image.scaled(300, 300, Qt.AspectRatioMode.KeepAspectRatio,
+                                 Qt.TransformationMode.SmoothTransformation)
+        thumb = self._encode_jpeg(thumb_img, 78)
+        if not full or not thumb:
+            self.error.setText("图片编码失败，请换一张")
+            return
+        self.image_b64 = base64.b64encode(full).decode("ascii")
+        self.thumb_b64 = base64.b64encode(thumb).decode("ascii")
+        self.img_preview.setStyleSheet("border:1px solid #E1E4EE; border-radius:8px;")
+        self.img_preview.setPixmap(crop_cover(QPixmap.fromImage(thumb_img), 118, 66))
+        self.choose_img_btn.setText("更换图片")
+        self.remove_img_btn.show()
+        self.error.clear()
+
+    def remove_image(self):
+        self.image_b64 = ""
+        self.thumb_b64 = ""
+        self.img_preview.setPixmap(QPixmap())
+        self.img_preview.setText("暂无图片")
+        self.img_preview.setStyleSheet(
+            "border:1px dashed #D6D9E4; border-radius:8px; color:#9AA0B4; font-size:8.5pt;")
+        self.choose_img_btn.setText("选择图片…")
+        self.remove_img_btn.hide()
+
+    # ------------------------------------------------------------ AI 估价
+    def estimate_price(self):
+        title = self.title_input.text().strip()
+        if not title:
+            self.error.setText("请先填写商品名称，AI 才能估价")
+            return
+        self.estimate_btn.setEnabled(False)
+        self.estimate_btn.setText("估价中…")
+        payload = {"title": title, "category": self.category_box.currentText(),
+                   "condition": self.condition_box.currentText(),
+                   "description": self.desc_input.toPlainText().strip()}
+        self.tasks.run(lambda: self.client.call("ai.estimate", **payload),
+                       self._on_estimated, self._on_estimate_error)
+
+    def _on_estimated(self, data):
+        self.estimate_btn.setEnabled(True)
+        self.estimate_btn.setText("AI 估价")
+        self._estimate = data
+        src = "AI" if data.get("source") == "ai" else "本地参考"
+        self.estimate_label.setText(
+            f"建议价 ¥{data.get('low')} – ¥{data.get('high')}（{src}）· {data.get('reason', '')}")
+        self.estimate_label.setStyleSheet("color:#334155; font-size:8.5pt;")
+        self.apply_price_btn.show()
+
+    def _on_estimate_error(self, code, message):
+        self.estimate_btn.setEnabled(True)
+        self.estimate_btn.setText("AI 估价")
+        self.estimate_label.setText(message)
+
+    def apply_estimated_price(self):
+        if not self._estimate:
+            return
+        mid = (float(self._estimate["low"]) + float(self._estimate["high"])) / 2
+        self.price_box.setValue(round(mid))
 
     def generate_description(self):
         title = self.title_input.text().strip()
@@ -163,6 +298,9 @@ class PublishDialog(_BaseDialog):
             "condition": self.condition_box.currentText(),
             "tags": self.tags_input.text().strip(),
         }
+        if self.image_b64:
+            payload["image_b64"] = self.image_b64
+            payload["thumb_b64"] = self.thumb_b64
         self.tasks.run(lambda: self.client.call("product.publish", **payload),
                        self._on_published, self._on_publish_error)
 
@@ -330,6 +468,12 @@ class DetailDialog(_BaseDialog):
         self.sentiment_hint.setStyleSheet(f"color:{MUTED}; font-size:9pt;")
         foot.addWidget(self.sentiment_hint)
         foot.addStretch(1)
+        self.status_btn = QPushButton("标记已预订")
+        self.status_btn.setProperty("role", "ghost")
+        self.status_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.status_btn.clicked.connect(self.change_status)
+        self.status_btn.hide()
+        foot.addWidget(self.status_btn)
         self.delete_btn = QPushButton("下架商品")
         self.delete_btn.setProperty("role", "danger")
         self.delete_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -360,7 +504,15 @@ class DetailDialog(_BaseDialog):
         if layout is not None:
             layout.removeWidget(self.mark)
             self.mark.deleteLater()
-        self.mark = CategoryMark(product.get("category", "其他"), 200)
+        img = decode_pixmap(product.get("image") or product.get("thumb") or "")
+        if img is not None:
+            self.mark = QLabel()
+            self.mark.setFixedSize(200, 200)
+            self.mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.mark.setPixmap(crop_cover(img, 200, 200))
+            self.mark.setStyleSheet("background:transparent;")
+        else:
+            self.mark = CategoryMark(product.get("category", "其他"), 200)
         self.cover_holder.layout().addWidget(self.mark)
 
         self.title_label.setText(product.get("title", ""))
@@ -376,8 +528,13 @@ class DetailDialog(_BaseDialog):
                 item.widget().deleteLater()
         self.chips.addWidget(self._chip(product.get("category", ""), soft=True))
         self.chips.addWidget(self._chip(product.get("condition", ""), soft=True))
-        if product.get("status") == "on_sale":
+        status_now = product.get("status", "on_sale")
+        if status_now == "on_sale":
             self.chips.addWidget(self._chip("在售", color="#12B76A"))
+        elif status_now == "reserved":
+            self.chips.addWidget(self._chip("已预订", color="#F79009"))
+        elif status_now == "sold":
+            self.chips.addWidget(self._chip("已售出", color="#98A2B3"))
         else:
             self.chips.addWidget(self._chip("已下架", color="#98A2B3"))
 
@@ -385,6 +542,11 @@ class DetailDialog(_BaseDialog):
         self.fav_btn.setProperty("on", bool(product.get("favorited")))
         self.is_owner = bool(product.get("is_owner"))
         self.delete_btn.setVisible(self.is_owner)
+        next_map = {"on_sale": ("reserved", "标记已预订"), "reserved": ("sold", "标记已售出"),
+                    "sold": ("on_sale", "重新上架")}
+        self._next_status, next_label = next_map.get(status_now, next_map["on_sale"])
+        self.status_btn.setText(next_label)
+        self.status_btn.setVisible(self.is_owner)
         if self.is_owner:
             self.msg_input.setPlaceholderText("回复买家的留言…")
         self.load_messages()
@@ -490,6 +652,22 @@ class DetailDialog(_BaseDialog):
         self.tasks.run(lambda: self.client.call("favorite.toggle", product_id=self.product_id),
                        done, lambda c, m: self.fav_btn.setEnabled(True))
 
+    def change_status(self):
+        """卖家流转商品状态：在售 → 已预订 → 已售出 → 重新上架。"""
+        if not self.is_owner:
+            return
+        self.status_btn.setEnabled(False)
+
+        def done(data):
+            self.status_btn.setEnabled(True)
+            self.changed.emit()
+            self.reload()
+
+        self.tasks.run(
+            lambda: self.client.call("product.set_status", product_id=self.product_id,
+                                     status=self._next_status),
+            done, lambda c, m: self.status_btn.setEnabled(True))
+
     def delete_product(self):
         self.tasks.run(lambda: self.client.call("product.delete", product_id=self.product_id),
                        self._on_deleted, lambda c, m: None)
@@ -559,6 +737,16 @@ class AssistantDialog(_BaseDialog):
         quick.addStretch(1)
         root.addLayout(quick)
 
+        if self.product.get("id"):
+            contact_row = QHBoxLayout()
+            contact_btn = QPushButton("去给卖家留言提问 →")
+            contact_btn.setProperty("role", "link")
+            contact_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            contact_btn.clicked.connect(self.open_message)
+            contact_row.addWidget(contact_btn)
+            contact_row.addStretch(1)
+            root.addLayout(contact_row)
+
         row = QHBoxLayout()
         self.input = QLineEdit()
         self.input.setPlaceholderText("输入你的问题…")
@@ -570,6 +758,13 @@ class AssistantDialog(_BaseDialog):
         row.addWidget(self.input, 1)
         row.addWidget(self.send_btn)
         root.addLayout(row)
+
+    def open_message(self):
+        """从客服对话框中直接打开该商品的详情/留言。"""
+        if not self.product.get("id"):
+            return
+        dlg = DetailDialog(self.client, self.product["id"], self)
+        dlg.exec()
 
     def ask(self, question: str):
         question = (question or "").strip()

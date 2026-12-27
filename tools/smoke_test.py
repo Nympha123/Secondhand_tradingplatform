@@ -65,7 +65,7 @@ def main():
             time.sleep(0.1)
 
     try:
-        run_checks()
+        run_checks(db)
     finally:
         server.shutdown()
         mock.shutdown()
@@ -77,7 +77,7 @@ def main():
     return 0
 
 
-def run_checks():
+def run_checks(db):
     c = Client("127.0.0.1", PORT, timeout=5)
     c.connect()
 
@@ -203,6 +203,71 @@ def run_checks():
     desc3 = admin.call("ai.describe", title="测试耳机", category="数码电子",
                        condition="九成新", price=99)
     check("关闭后再次走本地", desc3["source"] == "local", desc3["source"])
+
+    print("\n[7] 新增：图片 / 状态 / 消息中心 / 筛选 / AI 估价")
+    import base64
+    fake_img = base64.b64encode(b"fake-jpeg-bytes-for-test").decode("ascii")
+    fake_thumb = base64.b64encode(b"fake-thumb-bytes").decode("ascii")
+    pub2 = c.call("product.publish", title="带图测试台灯", description="带图测试用",
+                  price=66, category="生活用品", condition="九成新",
+                  image_b64=fake_img, thumb_b64=fake_thumb)
+    pid2 = pub2["product_id"]
+    detail2 = c.call("product.get", product_id=pid2)["product"]
+    check("发布可带图片", detail2.get("image") == fake_img, str(detail2.get("image"))[:20])
+    listed = c.call("product.list", keyword="带图测试台灯")["items"]
+    check("列表返回缩略图", listed and listed[0].get("thumb") == fake_thumb)
+    check("FTS5 已启用", db.fts_enabled)
+    bad = False
+    try:
+        c.call("product.publish", title="坏图片", price=10, category="其他", condition="九成新",
+               image_b64="!!!not-base64!!!")
+    except Exception as exc:
+        bad = getattr(exc, "code", "") == "BAD_IMAGE"
+    check("非法图片数据被拒绝", bad)
+
+    filt = c.call("product.list", condition="九成新", min_price=80, max_price=100)["items"]
+    check("成色 + 价格区间筛选", filt and all(80 <= i["price"] <= 100 and i["condition"] == "九成新"
+                                       for i in filt))
+    st = c.call("product.set_status", product_id=pid2, status="reserved")
+    check("卖家标记已预订", st.get("status") == "reserved")
+    lst_res = c.call("product.list", keyword="带图测试台灯")["items"]
+    check("已预订仍在列表且带状态", lst_res and lst_res[0]["status"] == "reserved"
+          and lst_res[0]["status_text"] == "已预订")
+    try:
+        other.call("product.set_status", product_id=pid2, status="sold")
+        check("非卖家不能改状态", False)
+    except Exception as exc:
+        check("非卖家不能改状态", getattr(exc, "code", "") == "FORBIDDEN")
+    c.call("product.set_status", product_id=pid2, status="sold")
+    check("已售出不出现在列表", not c.call("product.list", keyword="带图测试台灯")["items"])
+    check("已售出详情仍可打开", c.call("product.get", product_id=pid2)["product"]["status"] == "sold")
+
+    before = c.call("message.unread")["count"]
+    other.call("message.send", product_id=pid2, content="老板，这个台灯还在吗？")
+    after = c.call("message.unread")["count"]
+    check("收到新留言未读数增加", after == before + 1, f"{before}->{after}")
+    inbox = c.call("message.inbox")["items"]
+    row = next((i for i in inbox if i["product_id"] == pid2), None)
+    check("消息中心按商品聚合", row is not None and row["unread"] >= 1 and row["last_content"])
+    c.call("message.list", product_id=pid2)
+    check("打开会话自动已读", c.call("message.unread")["count"] == before)
+
+    est = c.call("ai.estimate", title="带图测试台灯", category="生活用品", condition="九成新")
+    check("AI 估价返回区间", est["low"] > 0 and est["high"] >= est["low"] and est["reason"])
+    parsed = c.call("ai.parse_query", query="100 以内九成新的台灯")
+    check("自然语言解析出价格与成色", parsed["max_price"] == 100.0 and parsed["condition"] == "九成新",
+          parsed)
+    sem2 = c.call("search.semantic", query="100 以内的台灯")
+    check("语义搜索按意图过滤价格", all(i["price"] <= 100 for i in sem2["items"]) and "intent" in sem2)
+    senti_stats = c.call("stats.sentiment")
+    check("卖家情感统计可读", "counts" in senti_stats and "total" in senti_stats)
+
+    db.execute("UPDATE sessions SET expires_at = '2000-01-01 00:00:00' WHERE token = ?", (c.token,))
+    try:
+        c.call("auth.me")
+        check("过期令牌被拒绝", False)
+    except Exception as exc:
+        check("过期令牌被拒绝", getattr(exc, "code", "") == "AUTH_REQUIRED")
 
     c.close()
     other.close()

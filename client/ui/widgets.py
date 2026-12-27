@@ -1,6 +1,8 @@
-﻿"""可复用的界面组件：商品卡片、网格、空状态、聊天气泡、轻提示。"""
+"""可复用的界面组件：商品卡片、网格、空状态、聊天气泡、轻提示。"""
+import base64
+
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QPainter, QPen
+from PyQt6.QtGui import QColor, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import (QComboBox, QFrame, QGraphicsOpacityEffect, QGridLayout,
                              QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout,
                              QWidget)
@@ -10,6 +12,38 @@ from client.ui.theme import CATEGORY_COLORS, CATEGORY_MARKS, MUTED, repolish
 CARD_W = 248
 CARD_H = 236
 GAP = 16
+
+
+def decode_pixmap(b64: str):
+    """把服务端返回的 base64 图片解成 QPixmap；失败返回 None。"""
+    if not b64:
+        return None
+    try:
+        raw = base64.b64decode(b64)
+    except Exception:
+        return None
+    pix = QPixmap()
+    if not pix.loadFromData(raw):
+        return None
+    return pix
+
+
+def crop_cover(pix: QPixmap, w: int, h: int) -> QPixmap:
+    """等比缩放后居中裁剪到 w×h，用做卡片/详情封面。"""
+    scaled = pix.scaled(w, h, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                        Qt.TransformationMode.SmoothTransformation)
+    x = max(0, (scaled.width() - w) // 2)
+    y = max(0, (scaled.height() - h) // 2)
+    return scaled.copy(x, y, w, h)
+
+
+def status_chip(text: str) -> tuple:
+    """状态徽章文案对应的 (背景, 前景色)。"""
+    if text == "已预订":
+        return "#FFF4E5", "#B54708"
+    if text == "已售出":
+        return "#F2F3F7", "#7A8194"
+    return "#EAFBF1", "#12B76A"
 
 
 class Combo(QComboBox):
@@ -89,11 +123,31 @@ class ProductCard(QFrame):
         cover.setStyleSheet(f"#Cover {{ background:{bg}; border-radius:10px; }}")
         cover_layout = QVBoxLayout(cover)
         cover_layout.setContentsMargins(0, 0, 0, 0)
-        mark = QLabel(CATEGORY_MARKS.get(product.get("category", "其他"), "物"))
-        mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        _, fg = CATEGORY_COLORS.get(product.get("category", "其他"), CATEGORY_COLORS["其他"])
-        mark.setStyleSheet(f"color:{fg}; font-size:30pt; font-weight:700; background:transparent;")
-        cover_layout.addWidget(mark)
+        thumb = decode_pixmap(product.get("thumb") or "")
+        if thumb is not None:
+            img_label = QLabel()
+            img_label.setFixedSize(CARD_W - 24, 88)
+            img_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            img_label.setPixmap(crop_cover(thumb, CARD_W - 24, 88))
+            img_label.setStyleSheet("background:transparent;")
+            cover_layout.addWidget(img_label)
+        else:
+            mark = QLabel(CATEGORY_MARKS.get(product.get("category", "其他"), "物"))
+            mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            _, fg = CATEGORY_COLORS.get(product.get("category", "其他"), CATEGORY_COLORS["其他"])
+            mark.setStyleSheet(f"color:{fg}; font-size:30pt; font-weight:700; background:transparent;")
+            cover_layout.addWidget(mark)
+
+        status_text = product.get("status_text", "")
+        if status_text in ("已预订", "已售出"):
+            sb, sf = status_chip(status_text)
+            badge = QLabel(status_text)
+            badge.setStyleSheet(
+                f"background:{sb}; color:{sf}; border-radius:8px; padding:2px 8px; font-size:8.5pt;")
+            badge.setParent(cover)
+            badge.adjustSize()
+            badge.move(8, 8)
+            badge.raise_()
 
         self.heart = QPushButton("♥")
         self.heart.setProperty("role", "heart")

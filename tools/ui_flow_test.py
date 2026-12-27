@@ -166,7 +166,7 @@ def main():
     assistant.close()
 
     print("\n[8] 设置页")
-    win.switch_page(4)
+    win.switch_page(5)
     check("设置页加载出接口地址", wait_until(app, lambda: win.settings.base_edit.text() != ""))
     check("普通用户看到只读提示", "普通用户" in win.settings.role_label.text())
     check("普通用户保存按钮被禁用", not win.settings.save_btn.isEnabled())

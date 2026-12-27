@@ -1,0 +1,187 @@
+"""新增功能的界面级测试（离屏）：筛选、图片、AI 估价、状态流转、消息中心、情感看板。
+
+用法： python tools/ui_features_test.py
+"""
+import os
+import sys
+import threading
+import time
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+LIBS = ROOT / ".libs"
+if LIBS.is_dir():
+    sys.path.insert(0, str(LIBS))
+
+from PyQt6.QtGui import QFont  # noqa: E402
+from PyQt6.QtWidgets import QApplication, QFileDialog, QLabel  # noqa: E402
+
+from client.net import Client  # noqa: E402
+from client.ui import theme  # noqa: E402
+from client.ui.dialogs import DetailDialog, PublishDialog  # noqa: E402
+from client.ui.main_window import MainWindow  # noqa: E402
+from server.ai import AIClient  # noqa: E402
+from server.db import Database  # noqa: E402
+from server.net import TradeServer  # noqa: E402
+from server.seed import seed_if_empty  # noqa: E402
+from server.service import Service  # noqa: E402
+from server.settings import SettingsStore  # noqa: E402
+
+PORT = 18902
+PASSED, FAILED = [], []
+
+
+def check(name, ok, detail=""):
+    (PASSED if ok else FAILED).append(name)
+    print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f"  {detail}" if not ok else ""))
+
+
+def main():
+    tmp = ROOT / ".test-tmp"
+    tmp.mkdir(exist_ok=True)
+    db_path = tmp / "ui-features.db"
+    for suffix in ("", "-wal", "-shm"):
+        p = Path(str(db_path) + suffix)
+        if p.exists():
+            p.unlink()
+    db = Database(db_path)
+    ai = AIClient({"ai": {"enabled": False, "api_key": ""}})
+    store = SettingsStore(db, {"enabled": False, "api_key": ""})
+    seed_if_empty(db, ai)
+    server = TradeServer("127.0.0.1", PORT, Service(db, ai, store), verbose=False)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    time.sleep(0.4)
+
+    app = QApplication(sys.argv)
+    app.setFont(QFont("Microsoft YaHei UI", 10))
+    app.setStyleSheet(theme.QSS)
+
+    def wait(ms):
+        end = time.time() + ms / 1000
+        while time.time() < end:
+            app.processEvents()
+            time.sleep(0.01)
+
+    def wait_until(cond, timeout=8.0):
+        end = time.time() + timeout
+        while time.time() < end:
+            app.processEvents()
+            if cond():
+                return True
+            time.sleep(0.02)
+        app.processEvents()
+        return cond()
+
+    client = Client("127.0.0.1", PORT, timeout=10)
+    client.connect()
+    data = client.call("auth.login", username="alice", password="123456")
+    client.token = data["token"]
+    client.user = data["user"]
+    win = MainWindow(client)
+    win.show()
+    check("首页加载 12 件", wait_until(lambda: len(win.home.result.grid._products) == 12))
+    check("导航新增我的消息", win.nav_buttons[3].text().strip() == "我的消息")
+    check("侧边栏 6 个导航", len(win.nav_buttons) == 6)
+
+    print("\n[1] 首页筛选")
+    win.home.cond_filter.setCurrentText("九成新")
+    win.home.min_price_input.setText("30")
+    win.home.max_price_input.setText("200")
+    win.home._apply_filters()
+    check("成色+价格筛选生效", wait_until(
+        lambda: win.home.result.grid._products and
+        all(30 <= p["price"] <= 200 and p["condition"] == "九成新" for p in win.home.result.grid._products)))
+    win.home._clear_filters()
+    check("清空条件恢复全部", wait_until(lambda: len(win.home.result.grid._products) == 12))
+
+    print("\n[2] 发布 + 图片 + 估价")
+    dialog = PublishDialog(client, win.meta, win)
+    dialog.title_input.setText("带图测试台灯")
+    dialog.category_box.setCurrentText("生活用品")
+    dialog.price_box.setValue(50)
+    dialog.show()
+    QFileDialog.getOpenFileName = staticmethod(lambda *a, **k: (str(ROOT / "shots" / "02_home.png"), "图片"))
+    dialog.choose_image()
+    check("选图后生成 base64", bool(dialog.image_b64) and bool(dialog.thumb_b64))
+    check("预览图已显示", dialog.img_preview.pixmap() is not None and not dialog.img_preview.pixmap().isNull())
+    dialog.estimate_price()
+    check("AI 估价返回区间", wait_until(lambda: dialog._estimate is not None, 15),
+          dialog.estimate_label.text())
+    est = dialog._estimate or {}
+    check("估价区间合法", est.get("low", 0) > 0 and est.get("high", 0) >= est.get("low", 0))
+    dialog.apply_estimated_price()
+    check("采用建议价写入价格框", dialog.price_box.value() > 0)
+    dialog.do_publish()
+    check("带图商品发布成功", wait_until(lambda: dialog.product_id is not None))
+    pid = dialog.product_id
+    dialog.close()
+
+    print("\n[3] 卡片与详情显示图片/状态")
+    win.home.reload()
+    check("列表返回缩略图", wait_until(lambda: any(
+        p["id"] == pid and p.get("has_image") for p in win.home.result.grid._products)))
+    img_label = None
+    for lp in win.home.result.grid.findChildren(QLabel):
+        if lp.pixmap() is not None and not lp.pixmap().isNull() and lp.width() == 224:
+            img_label = lp
+            break
+    check("卡片渲染缩略图", img_label is not None)
+
+    detail = DetailDialog(client, pid, win)
+    detail.show()
+    check("详情加载", wait_until(lambda: detail.title_label.text() == "带图测试台灯"))
+    check("详情封面为图片", detail.mark.pixmap() is not None and not detail.mark.pixmap().isNull())
+    check("卖家看到状态按钮", detail.status_btn.isVisible() and detail.status_btn.text() == "标记已预订")
+    detail.change_status()
+    check("状态流转为已预订", wait_until(lambda: (detail.product or {}).get("status") == "reserved", 8))
+    check("状态按钮变为标记已售出", wait_until(lambda: detail.status_btn.text() == "标记已售出"))
+    detail.change_status()
+    check("状态流转为已售出", wait_until(lambda: (detail.product or {}).get("status") == "sold", 8))
+    detail.close()
+
+    print("\n[4] 未读消息与消息中心")
+    bob = Client("127.0.0.1", PORT, timeout=10)
+    bob.connect()
+    bob.token = bob.call("auth.login", username="bob", password="123456")["token"]
+    bob.call("message.send", product_id=pid, content="老板，这台灯还在吗？可以小刀吗？")
+    check("未读计数变为 1", wait_until(lambda: client.call("message.unread")["count"] == 1, 5))
+    win._refresh_unread()
+    check("导航显示未读角标", wait_until(lambda: "● 1" in win.nav_buttons[3].text()))
+    win.switch_page(3)
+    check("消息中心列出会话", wait_until(lambda: win.messages.scroll.isVisible()))
+    check("未读状态显示", wait_until(lambda: any(
+        "未读" in l.text() for l in win.messages.list_widget.findChildren(QLabel))))
+    client.call("message.list", product_id=pid)
+    win._refresh_unread()
+    check("打开会话后角标清零", wait_until(lambda: "●" not in win.nav_buttons[3].text()))
+    bob.close()
+
+    print("\n[5] 个人中心情感看板")
+    win.switch_page(4)
+    check("情感分布出现", wait_until(lambda: win.profile.senti_bars.count() >= 1))
+    win.profile.load_sentiment()
+    check("情感看板显示三条", wait_until(lambda: win.profile.senti_bars.count() == 3, 5))
+
+    print("\n[6] 我的发布状态筛选")
+    win.switch_page(2)
+    wait(500)
+    win.my_products.status_filter.setCurrentIndex(win.my_products.status_filter.findData("sold"))
+    wait(200)
+    items = win.my_products._all_items
+    check("我的发布含已售出商品", any(p["status"] == "sold" for p in items))
+
+    win.close()
+    client.close()
+    server.shutdown()
+    print(f"\n结果：{len(PASSED)} 通过 / {len(FAILED)} 失败")
+    if FAILED:
+        print("失败项：" + "，".join(FAILED))
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
