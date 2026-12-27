@@ -7,7 +7,7 @@ from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QFrame, QGridLayout, QHBox
 from client.ui.tasks import TaskRunner
 from client.ui.theme import ACCENT, DANGER, MUTED, SUCCESS
 from client.ui.visual import ActionButton, SectionTitle, button_icon, FavoriteOrbit
-from client.ui.widgets import Combo, EmptyState, ProductGrid, fmt_price, hdivider, short_time, station_art
+from client.ui.widgets import Combo, EmptyState, ProductGrid, fmt_price, hdivider, short_time
 
 
 class ResultArea(QWidget):
@@ -45,7 +45,7 @@ class ResultArea(QWidget):
         self.stack.setCurrentWidget(self.loading)
 
     def show_items(self, items, empty_title="这里还什么都没有", hint="换个分类或关键词试试",
-                   *, empty_art=station_art):
+                   *, empty_art=None):
         if not items:
             self.stack.removeWidget(self.empty)
             self.empty.deleteLater()

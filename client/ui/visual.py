@@ -6,9 +6,8 @@ from PyQt6.QtCore import Qt, QPointF, QRectF, QSize, QTimer, QElapsedTimer, QVar
 from PyQt6.QtGui import QPainter, QPen, QFont, QColor, QPixmap, QIcon, QPolygonF
 from PyQt6.QtWidgets import QWidget, QLabel, QPushButton
 from PyQt6.QtSvg import QSvgRenderer
-from client.ui.theme import SIGNAL, TEXT, MUTED
+from client.ui.theme import BG, SIGNAL, TEXT, MUTED
 
-ART = str(Path(__file__).with_name("station.jpg"))
 PATHS = {
     "首页": "M3 10L12 3 21 10V21H15V14H9V21H3Z",
     "我的收藏": "M12 21L3.8 13C-2 6 6 0 12 7C18 0 26 6 20.2 13Z",
@@ -158,16 +157,17 @@ def label(p, x, y, text, size, color, spacing=0, bold=False, centered=False):
 
 
 class CampusPanel(QWidget):
+    """登录页左侧品牌栏：按需求使用纯色背景（不再绘制城市/列车图片）。"""
+
     def __init__(self):
         super().__init__()
         self.setFixedWidth(510)
-        self.image = QPixmap(ART)
         self.setAccessibleName("校园易物 · 校园二手交易平台")
 
     def paintEvent(self, event):
         with QPainter(self) as p:
             p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-            p.drawPixmap(self.rect(), self.image)
+            p.fillRect(self.rect(), QColor(BG))
             p.scale(self.width()/510, self.height()/640)
             p.fillRect(40, 36, 34, 34, QColor(TEXT))
             draw_mark(p,57,53,28)
@@ -177,9 +177,9 @@ class CampusPanel(QWidget):
             label(p,37,134,"校园易物",55,TEXT,3,True)
             label(p,41,169,"校园二手交易平台",16,TEXT,3)
             p.fillRect(40,527,34,4,QColor(SIGNAL))
-            label(p,40,558,"AI 生成描述 · 智能客服 · 语义搜索",15,"white",1,True)
-            label(p,40,582,"商品发布与检索 · 收藏与站内留言",14,"#EEF1F2")
-            label(p,40,615,"图形界面  /  C/S 架构  /  Socket 长连接  /  SQLite 持久化",13,"#D0D6D6")
+            label(p,40,558,"AI 生成描述 · 智能客服 · 语义搜索",15,TEXT,1,True)
+            label(p,40,582,"商品发布与检索 · 收藏与站内留言",14,MUTED)
+            label(p,40,615,"图形界面  /  C/S 架构  /  Socket 长连接  /  SQLite 持久化",13,MUTED)
 
 
 def ease(x):

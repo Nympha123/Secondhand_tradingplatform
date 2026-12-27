@@ -7,7 +7,7 @@ from PyQt6.QtWidgets import (QComboBox, QFrame, QGraphicsOpacityEffect, QGridLay
                              QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout,
                              QWidget)
 
-from client.ui.visual import symbol, button_icon, ART
+from client.ui.visual import symbol, button_icon
 from client.ui.theme import CATEGORY_COLORS, CATEGORY_MARKS, MUTED, repolish
 
 CARD_W = 248
@@ -279,19 +279,9 @@ class ProductGrid(QWidget):
             self._rebuild()
 
 
-def station_art():
-    art = QLabel()
-    pic = QPixmap(ART).copy(0, 395, 1020, 595).scaledToWidth(
-        560, Qt.TransformationMode.SmoothTransformation)
-    pic.setDevicePixelRatio(2)
-    art.setPixmap(pic)
-    art.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    return art
-
-
 class EmptyState(QWidget):
     def __init__(self, title="这里还什么都没有", hint="换个分类或关键词试试", parent=None,
-                 *, art_factory=station_art):
+                 *, art_factory=None):
         super().__init__(parent)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 24, 0, 24)
