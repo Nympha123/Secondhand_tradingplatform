@@ -157,6 +157,10 @@ def run_checks(db):
     check("留言可读回", len(msgs) == 1 and msgs[0]["mine"] is True)
     reply = c.call("message.send", product_id=pid, content="在的，诚心要可以小刀")
     check("卖家可以回复", reply["sentiment"]["label"] in ("正面", "中性", "负面"))
+    card_with_msgs = next(i for i in other.call("product.list", keyword="音箱")["items"]
+                          if i["id"] == pid)
+    check("商品卡片带留言数", card_with_msgs.get("message_count") == 2,
+          card_with_msgs.get("message_count"))
 
     print("\n[4] AI 兜底能力")
     desc = c.call("ai.describe", title="宿舍小台灯", category="生活用品", condition="九成新", price=30)

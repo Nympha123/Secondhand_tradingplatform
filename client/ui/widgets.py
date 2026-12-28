@@ -12,6 +12,7 @@ from client.ui.theme import CATEGORY_COLORS, CATEGORY_MARKS, MUTED, repolish
 
 CARD_W = 248
 CARD_H = 248
+CARD_COVER_H = 132  # 去掉底部署名行后，把图片竖向拉伸以填满卡片
 GAP = 16
 
 
@@ -122,16 +123,16 @@ class ProductCard(QFrame):
         cover = QFrame()
         bg, _ = CATEGORY_COLORS.get(product.get("category", "其他"), CATEGORY_COLORS["其他"])
         cover.setObjectName("Cover")
-        cover.setFixedHeight(98)
+        cover.setFixedHeight(CARD_COVER_H)
         cover.setStyleSheet(f"#Cover {{ background:{bg}; border-radius:2px; }}")
         cover_layout = QVBoxLayout(cover)
         cover_layout.setContentsMargins(0, 0, 0, 0)
         thumb = decode_pixmap(product.get("thumb") or "")
         if thumb is not None:
             img_label = QLabel()
-            img_label.setFixedSize(CARD_W - 24, 98)
+            img_label.setFixedSize(CARD_W - 24, CARD_COVER_H)
             img_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            img_label.setPixmap(crop_cover(thumb, CARD_W - 24, 98))
+            img_label.setPixmap(crop_cover(thumb, CARD_W - 24, CARD_COVER_H))
             img_label.setStyleSheet("background:transparent;")
             cover_layout.addWidget(img_label)
         else:
@@ -174,6 +175,7 @@ class ProductCard(QFrame):
         self.heart.move(CARD_W - 12 * 2 - 32 - 6, 6)
         self.heart.raise_()
         root.addWidget(cover)
+        root.addWidget(hdivider())
 
         title = QLabel(product.get("title", ""))
         title.setToolTip(title.text())
@@ -188,22 +190,10 @@ class ProductCard(QFrame):
         price.setObjectName("PriceSmall")
         price_row.addWidget(price)
         price_row.addStretch(1)
-        cond = QLabel(product.get("condition", ""))
-        cond.setStyleSheet(f"color:{MUTED}; font-size:10pt; background:transparent;")
-        price_row.addWidget(cond)
+        stats = QLabel(f"{product.get('views', 0)} 浏览 · {product.get('message_count', 0)} 留言")
+        stats.setStyleSheet(f"color:{MUTED}; font-size:10pt; background:transparent;")
+        price_row.addWidget(stats)
         root.addLayout(price_row)
-        root.addWidget(hdivider())
-
-        bottom = QHBoxLayout()
-        bottom.setSpacing(4)
-        seller = QLabel(product.get("seller_nickname", ""))
-        seller.setStyleSheet(f"color:{MUTED}; font-size:10pt; background:transparent;")
-        bottom.addWidget(seller)
-        bottom.addStretch(1)
-        views = QLabel(f"{product.get('views', 0)} 浏览")
-        views.setStyleSheet(f"color:{MUTED}; font-size:10pt; background:transparent;")
-        bottom.addWidget(views)
-        root.addLayout(bottom)
 
     def _on_heart(self):
         self.favorite_clicked.emit(int(self.product.get("id", 0)), self.heart.isChecked())

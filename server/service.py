@@ -19,6 +19,7 @@ SORTS = {"new": "p.created_at DESC, p.id DESC",
 PRODUCT_SQL = """
 SELECT p.*, u.nickname AS seller_nickname,
        (SELECT COUNT(*) FROM favorites f WHERE f.product_id = p.id) AS favorite_count,
+       (SELECT COUNT(*) FROM messages m WHERE m.product_id = p.id) AS message_count,
        i.thumb AS thumb, i.mime AS image_mime
 FROM products p JOIN users u ON u.id = p.seller_id
 LEFT JOIN product_images i ON i.product_id = p.id
@@ -288,7 +289,7 @@ class Service:
             "category": row["category"], "condition": row["condition"],
             "status": row["status"], "views": row["views"], "created_at": row["created_at"],
             "seller_id": row["seller_id"], "seller_nickname": row["seller_nickname"],
-            "favorite_count": row["favorite_count"],
+            "favorite_count": row["favorite_count"], "message_count": row["message_count"],
             "thumb": row.get("thumb") or "",
             "has_image": bool(row.get("thumb")),
             "status_text": STATUS_TEXT.get(row["status"], row["status"]),
