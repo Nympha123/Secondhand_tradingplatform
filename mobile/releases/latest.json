@@ -1,33 +1,31 @@
 {
-  "version": "1.4.30",
-  "version_code": 34,
+  "version": "1.4.31",
+  "version_code": 35,
   "released_at": "2026-12-28",
   "notes": [
-    "小易 AI 客服从右下角悬浮圆图标改为左侧导航独立页面（新增侧栏入口，图标为客服耳麦）",
-    "首页/我的消息等 6 个原有导航与页面逻辑不变；小易页面保留头像、聊天、动态推荐追问与输入发送",
-    "移除 assistant_fab 悬浮按钮及定位代码；原 AssistantDialog 仍保留为兼容脚本/测试的对话框包装",
-    "本次为本地版本 1.4.30（APK versionCode 34），网页端仍等最后统一同步"
+    "商品卡片收藏爱心去掉外框：透明背景、无边框；hover 与已收藏状态也不再出现方块，只保留心形图标",
+    "保留小易独立页面等前序改动；本次为本地版本 1.4.31（APK versionCode 35），网页端仍等最后统一同步"
   ],
   "web_url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/",
   "web": {
-    "version": "1.4.30",
+    "version": "1.4.31",
     "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/"
   },
   "windows": {
-    "version": "1.4.30",
-    "version_code": 34,
-    "file": "CampusTrade-1.4.30-Windows.exe",
-    "size": 36027787,
-    "sha256": "ce43fc024357b2a70be7e2cb9df7f38cad6b138d63a7e2ee1199ffac963891b5",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.30-Windows.exe"
+    "version": "1.4.31",
+    "version_code": 35,
+    "file": "CampusTrade-1.4.31-Windows.exe",
+    "size": 36027776,
+    "sha256": "e83fa8f0e76b8892b27abfbd1aba2f053e10f84de82e368a16339b13b4bd13b7",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.31-Windows.exe"
   },
   "android": {
-    "version": "1.4.30",
-    "version_code": 34,
-    "file": "CampusTradeMobile-1.4.30.apk",
+    "version": "1.4.31",
+    "version_code": 35,
+    "file": "CampusTradeMobile-1.4.31.apk",
     "size": 533441,
-    "sha256": "dc0065729b122cc1ac6d8091ddcdf93334ab1d15274d106c3882fde284e30f23",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.30.apk"
+    "sha256": "1a74809abdd1391a5c029216c80fd56dc42dbcb61b3d98166579cbce15e16be6",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.31.apk"
   },
   "local": {
     "available": true,
