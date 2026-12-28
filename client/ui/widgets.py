@@ -13,6 +13,7 @@ from client.ui.theme import CATEGORY_COLORS, CATEGORY_MARKS, MUTED, repolish
 CARD_W = 248
 CARD_H = 248
 CARD_COVER_H = 132  # 去掉底部署名行后，把图片竖向拉伸以填满卡片
+MIN_CARD_W = 220  # 自适应列宽的下限；全屏时多排一列填补右侧空白
 GAP = 16
 
 
@@ -107,13 +108,14 @@ class ProductCard(QFrame):
     clicked = pyqtSignal(int)
     favorite_clicked = pyqtSignal(int, bool)
 
-    def __init__(self, product: dict, parent=None):
+    def __init__(self, product: dict, parent=None, width: int = CARD_W):
         super().__init__(parent)
         self.product = product
+        self.card_width = max(MIN_CARD_W, int(width))
         self.setObjectName("Card")
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAccessibleName(f"{product.get('title','')}，{fmt_price(product.get('price'))}，回车查看详情")
-        self.setFixedSize(CARD_W, CARD_H)
+        self.setFixedSize(self.card_width, CARD_H)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
         root = QVBoxLayout(self)
@@ -130,9 +132,9 @@ class ProductCard(QFrame):
         thumb = decode_pixmap(product.get("thumb") or "")
         if thumb is not None:
             img_label = QLabel()
-            img_label.setFixedSize(CARD_W - 24, CARD_COVER_H)
+            img_label.setFixedSize(self.card_width - 24, CARD_COVER_H)
             img_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            img_label.setPixmap(crop_cover(thumb, CARD_W - 24, CARD_COVER_H))
+            img_label.setPixmap(crop_cover(thumb, self.card_width - 24, CARD_COVER_H))
             img_label.setStyleSheet("background:transparent;")
             cover_layout.addWidget(img_label)
         else:
@@ -235,6 +237,7 @@ class ProductGrid(QWidget):
         self._grid.setSpacing(GAP)
         self._grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
         self._cols = 0
+        self._card_w = CARD_W
         self._empty = None
 
     def set_products(self, products):
@@ -242,8 +245,17 @@ class ProductGrid(QWidget):
         self._cols = 0
         self._rebuild()
 
+    def _metrics_for(self, width: int):
+        """按可用宽度选择最接近原卡片宽度的列数，再均匀摊开卡片宽度填满整行。"""
+        width = max(int(width), CARD_W)
+        cols = max(1, round((width + GAP) / (CARD_W + GAP)))
+        while cols > 1 and (width - (cols - 1) * GAP) // cols < MIN_CARD_W:
+            cols -= 1
+        card_w = max(MIN_CARD_W, (width - (cols - 1) * GAP) // cols)
+        return cols, card_w
+
     def _columns_for(self, width: int) -> int:
-        return max(1, (width + GAP) // (CARD_W + GAP))
+        return self._metrics_for(width)[0]
 
     def _rebuild(self):
         while self._grid.count():
@@ -252,14 +264,16 @@ class ProductGrid(QWidget):
             if widget is not None:
                 widget.deleteLater()
         if not self._products:
+            self._cols = 0
             self.setMinimumHeight(0)
             return
-        cols = self._columns_for(max(self.width(), CARD_W))
+        cols, card_w = self._metrics_for(max(self.width(), CARD_W))
         self._cols = cols
+        self._card_w = card_w
         rows = (len(self._products) + cols - 1) // cols
         self.setMinimumHeight(rows * (CARD_H + GAP) - GAP)
         for index, product in enumerate(self._products):
-            card = ProductCard(product, self)
+            card = ProductCard(product, self, card_w)
             card.clicked.connect(self.product_clicked)
             card.favorite_clicked.connect(self.favorite_clicked)
             self._grid.addWidget(card, index // cols, index % cols,
@@ -267,7 +281,10 @@ class ProductGrid(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        if self._products and self._columns_for(self.width()) != self._cols:
+        if not self._products:
+            return
+        cols, card_w = self._metrics_for(self.width())
+        if cols != self._cols or card_w != self._card_w:
             self._rebuild()
 
 

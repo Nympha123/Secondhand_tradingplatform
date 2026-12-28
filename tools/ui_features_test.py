@@ -205,7 +205,7 @@ def main():
                                              and mine_row.get("thumb")))
     img_label = None
     for lp in win.home.result.grid.findChildren(QLabel):
-        if lp.pixmap() is not None and not lp.pixmap().isNull() and lp.width() == 224:
+        if lp.pixmap() is not None and not lp.pixmap().isNull() and lp.width() >= 200:
             img_label = lp
             break
     check("卡片渲染缩略图", img_label is not None)
