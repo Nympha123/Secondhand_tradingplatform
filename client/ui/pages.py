@@ -7,7 +7,8 @@ from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QFrame, QGridLayo
 
 from client.ui.tasks import TaskRunner
 from client.ui.theme import ACCENT, DANGER, MUTED, SUCCESS
-from client.ui.visual import ActionButton, DotField, SectionTitle, FavoriteOrbit, symbol
+from client.ui.visual import (ActionButton, DotField, SectionTitle, FavoriteOrbit,
+                                MyProductsOrbit, MessagesOrbit, SearchOrbit, symbol)
 from client.ui.widgets import Combo, EmptyState, ProductGrid, fmt_price, hdivider, short_time
 
 
@@ -352,7 +353,8 @@ class HomePage(QWidget):
             self.subtitle.setText(f"{total} 件商品")
         else:
             self.subtitle.setText(f"在售 {total} 件")
-        self.result.show_items(items, "没有找到相关商品", "换个关键词，或看看其他分类")
+        self.result.show_items(items, "没有找到相关商品", "换个关键词，或看看其他分类",
+                               empty_art=SearchOrbit)
         self.set_products_hint(total)
 
     def set_products_hint(self, total):
@@ -375,7 +377,8 @@ class HomePage(QWidget):
         if intent.get("max_price") is not None:
             bits.append(f"≤¥{float(intent['max_price']):g}")
         self.subtitle.setText(f"{len(items)} 条 · {source} · 理解为：" + " ".join(bits))
-        self.result.show_items(items, "没有理解你的需求", "试着描述得更具体一些，例如“300 以内九成新的耳机”")
+        self.result.show_items(items, "没有理解你的需求", "试着描述得更具体一些，例如“300 以内九成新的耳机”",
+                               empty_art=SearchOrbit)
 
     def _on_error(self, code, message):
         self.subtitle.setText(message)
@@ -466,7 +469,8 @@ class MyProductsPage(QWidget):
         self.scroll.setWidget(self.list_widget)
         root.addWidget(self.scroll, 1)
 
-        self.empty = EmptyState("还没有发布过商品", "点右上角「发布新商品」开始吧")
+        self.empty = EmptyState("还没有发布过商品", "点右上角「发布新商品」开始吧",
+                                art_factory=MyProductsOrbit)
         root.addWidget(self.empty, 1)
         self.empty.hide()
 
@@ -830,7 +834,8 @@ class MessagesPage(QWidget):
         self.scroll.setWidget(self.list_widget)
         root.addWidget(self.scroll, 1)
 
-        self.empty = EmptyState("还没有消息", "在商品详情页给卖家留个言，对方回复后会出现在这里")
+        self.empty = EmptyState("还没有消息", "在商品详情页给卖家留个言，对方回复后会出现在这里",
+                                art_factory=MessagesOrbit)
         root.addWidget(self.empty, 1)
         self.empty.hide()
 

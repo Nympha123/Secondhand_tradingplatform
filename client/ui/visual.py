@@ -66,19 +66,22 @@ def reduced():
     return False
 
 
-class FavoriteOrbit(QWidget):
-    """收藏为空时，沿细线移动的光点会在一圈后停下。"""
+class EmptyOrbit(QWidget):
+    """空状态循环轨道：点阵、细线轨道、中央图标与两颗绕轨道循环移动的光点。"""
 
-    def __init__(self):
-        super().__init__()
+    symbol_key = "我的收藏"
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
         self.setFixedHeight(148)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.heart = symbol("我的收藏", 36, "#343B3E")
+        self.icon = symbol(self.symbol_key, 36, "#343B3E")
         self.motion = QVariantAnimation(self)
         self.motion.setDuration(4600)
         self.motion.setStartValue(0.0)
         self.motion.setEndValue(1.0)
         self.motion.setEasingCurve(QEasingCurve.Type.InOutSine)
+        self.motion.setLoopCount(-1)  # 循环：光点一圈结束后继续
         self.motion.valueChanged.connect(self._refresh)
 
     def _refresh(self, _):
@@ -106,7 +109,7 @@ class FavoriteOrbit(QWidget):
                     if fade > 0 and x*x + y*y > 3:
                         p.setBrush(QColor(76, 86, 91, round(68 * fade)))
                         p.drawEllipse(QPointF(18*x, 16*y), 0.9, 0.9)
-            p.drawPixmap(-18, -18, self.heart)
+            p.drawPixmap(-18, -18, self.icon)
             p.rotate(-12)
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.setPen(QPen(QColor("#B0B9B7"), 1))
@@ -121,6 +124,26 @@ class FavoriteOrbit(QWidget):
             p.setBrush(QColor(SIGNAL))
             p.setPen(QPen(QColor("#736619"), 0.9))
             p.drawEllipse(QPointF(100*math.cos(angle), 34*math.sin(angle)), 5, 5)
+
+
+class FavoriteOrbit(EmptyOrbit):
+    """我的收藏为空时的循环轨道（爱心图标）。"""
+    symbol_key = "我的收藏"
+
+
+class MyProductsOrbit(EmptyOrbit):
+    """我的发布为空时的循环轨道（发布图标）。"""
+    symbol_key = "我的发布"
+
+
+class MessagesOrbit(EmptyOrbit):
+    """我的消息为空时的循环轨道（消息图标）。"""
+    symbol_key = "我的消息"
+
+
+class SearchOrbit(EmptyOrbit):
+    """首页没有可显示商品时的循环轨道（搜索图标）。"""
+    symbol_key = "search"
 
 
 def draw_mark(p, x, y, size, separation=0):
