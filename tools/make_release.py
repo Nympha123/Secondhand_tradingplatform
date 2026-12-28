@@ -20,9 +20,9 @@ from version import APP_VERSION, APP_VERSION_CODE  # noqa: E402
 BASE = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com"
 RELEASES = ROOT / "mobile" / "releases"
 NOTES = [
-    "商品卡片标题前新增内联状态标签：在售绿底白字、售空红底白字、已预订橙底白字；参考包邮高亮样式",
-    "去掉原来盖在图片左上角的预订/售出徽章，改为商品名前富文本标签；标题仍可换行、爱心仍在标题行右侧",
-    "本次为本地版本 1.4.36（APK versionCode 40），网页端仍等最后统一同步",
+    "商品详情页去掉标题下方的分类/成色/状态 chips 那一行（被去掉的截图），保留卖家信息与描述",
+    "商品卡片上的彩色状态标签仍保留；详情页不再重复展示",
+    "本次为本地版本 1.4.37（APK versionCode 41），网页端仍等最后统一同步",
 ]
 
 

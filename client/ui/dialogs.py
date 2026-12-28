@@ -470,13 +470,6 @@ class DetailPage(QWidget):
         self.title_label.setWordWrap(True)
         right.addWidget(self.title_label)
 
-        chips_row = QHBoxLayout()
-        chips_row.setSpacing(6)
-        self.chips = QHBoxLayout()
-        self.chips.setSpacing(6)
-        chips_row.addLayout(self.chips)
-        chips_row.addStretch(1)
-        right.addLayout(chips_row)
         right.addWidget(hdivider())
 
         self.desc_label = QLabel("")
@@ -591,22 +584,7 @@ class DetailPage(QWidget):
         self.seller_avatar.setText((seller_nickname or "?")[0])
         self.desc_label.setText(product.get("description") or "卖家没有填写描述。")
 
-        while self.chips.count():
-            item = self.chips.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
-        self.chips.addWidget(self._chip(product.get("category", ""), soft=True))
-        self.chips.addWidget(self._chip(product.get("condition", ""), soft=True))
         status_now = product.get("status", "on_sale")
-        if status_now == "on_sale":
-            self.chips.addWidget(self._chip("在售", color="#12613C"))
-        elif status_now == "reserved":
-            self.chips.addWidget(self._chip("已预订", color="#864006"))
-        elif status_now == "sold":
-            self.chips.addWidget(self._chip("已售出", color="#525C62"))
-        else:
-            self.chips.addWidget(self._chip("已下架", color="#525C62"))
-
         self.is_owner = bool(product.get("is_owner")) and not self.is_guest
         if self.is_guest:
             self.fav_btn.setText("登录后可收藏")
@@ -636,17 +614,6 @@ class DetailPage(QWidget):
         if self.is_owner:
             self.msg_input.setPlaceholderText("回复买家的留言…")
         self.load_messages()
-
-    def _chip(self, text: str, soft=False, color=None) -> QLabel:
-        if not text:
-            text = "—"
-        bg = color or "#ECEFEB"
-        fg = "#FFFFFF" if color else "#181B1D"
-        chip = QLabel(text)
-        chip.setStyleSheet(f"background:{bg}; color:{fg}; border-radius:3px;"
-                           "padding:2px 9px; font-size:10pt;")
-        chip.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        return chip
 
     def _on_error(self, code, message):
         self.title_label.setText("加载失败")
