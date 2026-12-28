@@ -20,9 +20,8 @@ from version import APP_VERSION, APP_VERSION_CODE  # noqa: E402
 BASE = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com"
 RELEASES = ROOT / "mobile" / "releases"
 NOTES = [
-    "商品详情页整体放进同一个白色卡片容器：卖家条、左侧大图、右侧介绍与收藏、下方留言咨询都在同一张白卡内",
-    "去掉卖家条/留言区各自的内层边框，外卡片带内边距和细边线",
-    "本次为本地版本 1.4.39（APK versionCode 43），网页端仍等最后统一同步",
+    "我的发布页状态下拉框宽度 110→134px，『全部状态』四字与下拉箭头完整显示",
+    "本次为本地版本 1.4.40（APK versionCode 44），网页端仍等最后统一同步",
 ]
 
 

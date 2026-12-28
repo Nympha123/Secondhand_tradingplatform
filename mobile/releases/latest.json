@@ -1,32 +1,31 @@
 {
-  "version": "1.4.39",
-  "version_code": 43,
+  "version": "1.4.40",
+  "version_code": 44,
   "released_at": "2026-12-28",
   "notes": [
-    "商品详情页整体放进同一个白色卡片容器：卖家条、左侧大图、右侧介绍与收藏、下方留言咨询都在同一张白卡内",
-    "去掉卖家条/留言区各自的内层边框，外卡片带内边距和细边线",
-    "本次为本地版本 1.4.39（APK versionCode 43），网页端仍等最后统一同步"
+    "我的发布页状态下拉框宽度 110→134px，『全部状态』四字与下拉箭头完整显示",
+    "本次为本地版本 1.4.40（APK versionCode 44），网页端仍等最后统一同步"
   ],
   "web_url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/",
   "web": {
-    "version": "1.4.39",
+    "version": "1.4.40",
     "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/"
   },
   "windows": {
-    "version": "1.4.39",
-    "version_code": 43,
-    "file": "CampusTrade-1.4.39-Windows.exe",
-    "size": 36072752,
-    "sha256": "2205bb7136a62dd87812f9409accd7765b8096ff597e9d5c6a61b5243bb161b8",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.39-Windows.exe"
+    "version": "1.4.40",
+    "version_code": 44,
+    "file": "CampusTrade-1.4.40-Windows.exe",
+    "size": 36072427,
+    "sha256": "9652aec5f18fb3afc6bc98a311e0b3cdc119532b8bc275496ca808c5c2cd149e",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.40-Windows.exe"
   },
   "android": {
-    "version": "1.4.39",
-    "version_code": 43,
-    "file": "CampusTradeMobile-1.4.39.apk",
+    "version": "1.4.40",
+    "version_code": 44,
+    "file": "CampusTradeMobile-1.4.40.apk",
     "size": 533441,
-    "sha256": "9e97c559a637cf1c420c4b5e33a814042a92eb0486bb05f129cfe3afcd55c654",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.39.apk"
+    "sha256": "ebc28ae16dd6c502638c5514bfe5eca8dbd9fd07ad922f8d7efc1e946125ac73",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.40.apk"
   },
   "local": {
     "available": true,

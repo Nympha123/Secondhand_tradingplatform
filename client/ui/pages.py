@@ -398,7 +398,7 @@ class MyProductsPage(QWidget):
         self.status_filter.addItem("在售", "on_sale")
         self.status_filter.addItem("已预订", "reserved")
         self.status_filter.addItem("已售出", "sold")
-        self.status_filter.setFixedWidth(110)
+        self.status_filter.setFixedWidth(134)  # 保证「全部状态」四字 + 箭头能完整显示
         self.status_filter.currentIndexChanged.connect(lambda _i: self._render())
         head.addWidget(self.status_filter)
         publish = ActionButton("＋ 发布新商品")
