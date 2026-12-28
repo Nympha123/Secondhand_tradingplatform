@@ -78,8 +78,7 @@ def main():
 
     print("\n[1] 登录窗口")
     login = LoginWindow()
-    login.host_input.setText("127.0.0.1")
-    login.port_input.setText(str(PORT))
+    login._server = lambda: ("127.0.0.1", PORT)
     login.login_user.setText("100002")
     login.login_pass.setText("123456")
     login.logged_in.connect(on_login)

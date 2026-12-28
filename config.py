@@ -13,6 +13,10 @@ DATA_DIR.mkdir(exist_ok=True)
 DB_PATH = DATA_DIR / "trade.db"
 CONFIG_PATH = ROOT / "config.json"
 
+# 桌面登录页固定连接的本地服务（不在界面上提供修改入口）
+FIXED_SERVER_HOST = "127.0.0.1"
+FIXED_SERVER_PORT = 8888
+
 DEFAULT_CONFIG = {
     "server": {"host": "127.0.0.1", "port": 8888},
     "ai": {

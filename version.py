@@ -1,6 +1,6 @@
 """客户端版本与更新清单地址（桌面 EXE / Android APK / Web 共用同一份版本号）。"""
-APP_VERSION = "1.4.16"
-APP_VERSION_CODE = 20
+APP_VERSION = "1.4.17"
+APP_VERSION_CODE = 21
 
 # 云端静态更新清单：由 tools/make_release.py 生成，随 mobile/ 一起发布
 UPDATE_MANIFEST_URL = (

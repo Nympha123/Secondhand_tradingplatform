@@ -6,7 +6,7 @@ from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox
 from client.net import Client
 from client.ui.tasks import TaskRunner
 from client.ui.theme import ACCENT, MUTED, SIGNAL, repolish
-from config import load_config, save_config
+from config import FIXED_SERVER_HOST, FIXED_SERVER_PORT, load_config, save_config
 
 from client.ui.visual import ActionButton, CampusPanel
 
@@ -29,10 +29,7 @@ class LoginWindow(QWidget):
         root.addWidget(self._build_form(), 1)
 
 
-        cfg = load_config()
         self.login_user.setFocus()
-        self.host_input.setText(str(cfg["server"].get("host", "127.0.0.1")))
-        self.port_input.setText(str(cfg["server"].get("port", 8888)))
 
     # ------------------------------------------------------------------ 表单区
     def _build_form(self) -> QWidget:
@@ -74,26 +71,8 @@ class LoginWindow(QWidget):
 
         server_row = QHBoxLayout()
         server_row.setSpacing(6)
-        label = QLabel("服务器")
-        label.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
-        self.host_input = QLineEdit("127.0.0.1")
-        self.host_input.setAccessibleName("服务器地址")
-        self.host_input.setFixedWidth(120)
-        self.host_input.setPlaceholderText("IP")
-        self.host_input.setStyleSheet("padding:5px 8px; font-size:10pt;")
-        colon = QLabel(":")
-        colon.setStyleSheet(f"color:{MUTED};")
-        self.port_input = QLineEdit("8888")
-        self.port_input.setAccessibleName("服务器端口")
-        self.port_input.setFixedWidth(64)
-        self.port_input.setPlaceholderText("端口")
-        self.port_input.setStyleSheet("padding:5px 8px; font-size:10pt;")
-        server_row.addWidget(label)
-        server_row.addWidget(self.host_input)
-        server_row.addWidget(colon)
-        server_row.addWidget(self.port_input)
         server_row.addStretch(1)
-        # 白色表单区右下角：版本号 + 黄色竖线
+        # 白色表单区右下角：版本号 + 黄色竖线（服务器地址已固定在插画右下角显示）
         from version import APP_VERSION
         version = QLabel(f"V {APP_VERSION}")
         version.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
@@ -191,12 +170,7 @@ class LoginWindow(QWidget):
             self.reg_btn.setText("注册并登录")
 
     def _server(self):
-        host = self.host_input.text().strip() or "127.0.0.1"
-        try:
-            port = int(self.port_input.text().strip() or 8888)
-        except ValueError:
-            raise ValueError("端口必须是数字")
-        return host, port
+        return FIXED_SERVER_HOST, FIXED_SERVER_PORT
 
     def _ensure_client(self) -> Client:
         host, port = self._server()

@@ -74,8 +74,10 @@ def main():
     print("\n[1] 登录窗口上的游客入口")
     login = LoginWindow()
     original_cfg = load_config()
-    login.host_input.setText("127.0.0.1")
-    login.port_input.setText(str(PORT))
+    check("登录窗无服务器输入框且默认固定 127.0.0.1:8888",
+          not hasattr(login, "host_input") and not hasattr(login, "port_input")
+          and login._server() == ("127.0.0.1", 8888))
+    login._server = lambda: ("127.0.0.1", PORT)
     holder = {}
     login.guest_entered.connect(lambda c: holder.__setitem__("guest", c))
     login.show()
@@ -130,7 +132,7 @@ def main():
     print("\n[5] 更新检测基础逻辑")
     check("版本号 is_newer 正常", is_newer("1.4.0", "1.3.0") and is_newer("1.3.1", "1.3.0")
           and not is_newer("1.3.0", "1.3.0") and not is_newer("1.2.9", "1.3.0"))
-    check("版本号为 1.4.16 且 code>=20", APP_VERSION == "1.4.16")
+    check("版本号为 1.4.17 且 code>=21", APP_VERSION == "1.4.17")
     import client.ui.main_window as mw
     from client.ui.login import LoginWindow as _LW  # noqa: F401
     c2 = Client("127.0.0.1", PORT, timeout=5)

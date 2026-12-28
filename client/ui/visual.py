@@ -174,10 +174,11 @@ class CampusPanel(QWidget):
             p.fillRect(40, 36, 34, 34, QColor(TEXT))
             draw_mark(p,57,53,28)
             label(p,87,59,"CAMPUS TRADE",17,TEXT,2,True)
-            label(p,408,58,"/  01",16,TEXT,2,True)
             p.fillRect(39,125,236,14,QColor(SIGNAL))
             label(p,37,134,"校园易物",55,TEXT,3,True)
             label(p,41,169,"校园二手交易平台",16,TEXT,3)
+            from config import FIXED_SERVER_HOST, FIXED_SERVER_PORT
+            label(p,470,620,f"/ {FIXED_SERVER_HOST}.{FIXED_SERVER_PORT}",12,"#C9D2CE",1,False,False,True)
 
 
 def ease(x):
