@@ -97,6 +97,7 @@ class Service:
             "trade.list": self.list_trades,
             "trade.candidates": self.trade_candidates,
             "trade.create": self.create_trade,
+            "trade.buy": self.buy_product,
             "trade.rate": self.rate_trade,
             "stats.sentiment": self.sentiment_stats,
             "search.semantic": self.semantic_search,
@@ -717,6 +718,36 @@ class Service:
             conn.execute("UPDATE products SET status = 'sold' WHERE id = ?", (pid,))
         return {"ok": True, "transaction_id": int(tid), "buyer_id": buyer_id,
                 "status": "sold", "status_text": STATUS_TEXT["sold"]}
+
+    def buy_product(self, ctx, d):
+        """买家虚拟下单支付：把在售商品标记已售出并生成一条交易历史。"""
+        user = self._require(ctx)
+        pid = _to_int(d.get("product_id"), 0, 0, 10 ** 9)
+        product = self.db.query_one(
+            "SELECT p.id, p.seller_id, p.status, p.title, p.price, i.thumb "
+            "FROM products p LEFT JOIN product_images i ON i.product_id = p.id WHERE p.id = ?",
+            (pid,))
+        if not product:
+            raise ApiError("NOT_FOUND", "商品不存在")
+        if product["seller_id"] == user["id"]:
+            raise ApiError("OWN_PRODUCT", "不能购买自己发布的商品")
+        if product["status"] == "sold":
+            raise ApiError("ALREADY_SOLD", "商品已售出")
+        if product["status"] != "on_sale":
+            raise ApiError("NOT_AVAILABLE", "商品已被预订，暂时不能购买")
+        with self.db.transaction() as conn:
+            cur = conn.execute(
+                "UPDATE products SET status = 'sold' WHERE id = ? AND status = 'on_sale'", (pid,))
+            if cur.rowcount != 1:
+                raise ApiError("ALREADY_SOLD", "手慢了，商品刚刚被其他人买走")
+            cur = conn.execute(
+                "INSERT INTO transactions(product_id, seller_id, buyer_id, title, price, thumb) "
+                "VALUES(?,?,?,?,?,?)",
+                (pid, product["seller_id"], user["id"], product["title"], product["price"],
+                 product["thumb"] or ""))
+            tid = cur.lastrowid
+        return {"ok": True, "transaction_id": int(tid), "buyer_id": user["id"],
+                "price": product["price"], "status": "sold", "status_text": STATUS_TEXT["sold"]}
 
     def rate_trade(self, ctx, d):
         """交易的一方给本次交易打 1-5 星；买家评分计入卖家信誉，卖家评分计入买家信誉。"""

@@ -363,6 +363,7 @@ class DetailPage(QWidget):
     changed = pyqtSignal()
     loaded = pyqtSignal(dict)
     back_requested = pyqtSignal()
+    purchased = pyqtSignal(str)
 
     COVER_SIZE = 360
 
@@ -485,6 +486,11 @@ class DetailPage(QWidget):
 
         actions = QHBoxLayout()
         actions.addStretch(1)
+        self.buy_btn = ActionButton("立即购买")
+        self.buy_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.buy_btn.clicked.connect(self.buy_now)
+        self.buy_btn.hide()
+        actions.addWidget(self.buy_btn)
         self.fav_btn = QPushButton("收藏")
         self.fav_btn.setProperty("role", "ghost")
         self.fav_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -605,6 +611,8 @@ class DetailPage(QWidget):
         self._next_status, next_label = next_map.get(status_now, next_map["on_sale"])
         self.status_btn.setText(next_label)
         self.status_btn.setVisible(self.is_owner)
+        # 非卖家、已登录且商品仍在售时显示「立即购买」（虚拟支付）
+        self.buy_btn.setVisible(not self.is_owner and not self.is_guest and status_now == "on_sale")
         self.loaded.emit(product)
         if self.is_guest:
             self.msg_input.setEnabled(False)
@@ -650,10 +658,7 @@ class DetailPage(QWidget):
             self.msg_layout.insertStretch(self.msg_layout.count() - 1)
             self.msg_layout.insertWidget(self.msg_layout.count() - 1, hint)
         for msg in items:
-            sentiment = msg.get("sentiment") or ""
             meta = short_time(msg.get("created_at", ""))
-            if sentiment:
-                meta = f"{meta} · 情感：{sentiment}"
             bubble = ChatBubble(msg.get("content", ""), bool(msg.get("mine")),
                                 msg.get("from_nickname", ""), meta)
             self.msg_layout.insertWidget(self.msg_layout.count() - 1, bubble)
@@ -724,6 +729,18 @@ class DetailPage(QWidget):
             return
         self.change_status()
 
+    def buy_now(self):
+        """买家虚拟支付购买：确认后生成交易并把商品标记为已售出。"""
+        if self.is_guest or self.is_owner or not self.product:
+            return
+        if self.product.get("status") != "on_sale":
+            return
+        dialog = BuyDialog(self.client, self.product, self)
+        if dialog.exec():
+            self.changed.emit()
+            self.purchased.emit("支付成功，交易已记录到「交易历史」")
+            self.reload()
+
     def change_status(self):
         """卖家流转商品状态：在售 → 已预订 → 已售出 → 重新上架。"""
         if not self.is_owner:
@@ -747,6 +764,76 @@ class DetailPage(QWidget):
     def _on_deleted(self, data):
         self.changed.emit()
         self.back_requested.emit()
+
+
+class BuyDialog(QDialog):
+    """买家虚拟支付确认框：不会真实扣款，确认后生成交易历史。"""
+
+    def __init__(self, client, product, parent=None):
+        super().__init__(parent)
+        self.client = client
+        self.product = dict(product or {})
+        self.product_id = int(self.product.get("id") or 0)
+        self.transaction_id = 0
+        self.tasks = TaskRunner(self)
+        self._busy = False
+        self.setWindowTitle("确认购买")
+        self.setModal(True)
+        self.setMinimumWidth(420)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(22, 18, 22, 18)
+        root.setSpacing(10)
+        title = QLabel("确认购买")
+        title.setStyleSheet("font-size:13pt;font-weight:700;")
+        root.addWidget(title)
+        name = QLabel(self.product.get("title", ""))
+        name.setTextFormat(Qt.TextFormat.PlainText)
+        name.setWordWrap(True)
+        name.setStyleSheet("font-size:11pt;font-weight:600;")
+        root.addWidget(name)
+        price = QLabel(fmt_price(self.product.get("price", 0)))
+        price.setStyleSheet(f"color:{PRICE};font-size:24pt;font-weight:700;")
+        root.addWidget(price)
+        method = QLabel("支付方式：模拟余额支付（虚拟支付，不会真实扣款）")
+        method.setWordWrap(True)
+        method.setStyleSheet(f"color:{MUTED};font-size:10pt;")
+        root.addWidget(method)
+        self.error = QLabel("")
+        self.error.setWordWrap(True)
+        self.error.setStyleSheet(f"color:{DANGER};font-size:10pt;")
+        root.addWidget(self.error)
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        cancel = QPushButton("取消")
+        cancel.setProperty("role", "ghost")
+        cancel.setCursor(Qt.CursorShape.PointingHandCursor)
+        cancel.clicked.connect(self.reject)
+        buttons.addWidget(cancel)
+        self.pay_btn = ActionButton("确认支付 " + fmt_price(self.product.get("price", 0)))
+        self.pay_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.pay_btn.clicked.connect(self._pay)
+        buttons.addWidget(self.pay_btn)
+        root.addLayout(buttons)
+
+    def _pay(self):
+        if self._busy:
+            return
+        self._busy = True
+        self.pay_btn.setEnabled(False)
+        self.pay_btn.setText("支付中…")
+        self.error.setText("")
+        self.tasks.run(lambda: self.client.call("trade.buy", product_id=self.product_id),
+                       self._done, self._fail)
+
+    def _done(self, data):
+        self.transaction_id = int(data.get("transaction_id") or 0)
+        self.accept()
+
+    def _fail(self, code, message):
+        self._busy = False
+        self.pay_btn.setEnabled(True)
+        self.pay_btn.setText("确认支付 " + fmt_price(self.product.get("price", 0)))
+        self.error.setText(message)
 
 
 class BuyerDialog(QDialog):

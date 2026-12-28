@@ -293,6 +293,29 @@ def run_checks(db):
     except Exception as exc:
         check("同一方不能重复评分", getattr(exc, "code", "") == "ALREADY_RATED")
 
+    direct = c.call("product.publish", title="直接购买测试教材", description="虚拟支付购买测试",
+                    price=15, category="教材书籍", condition="九成新")
+    buy_pid = direct["product_id"]
+    try:
+        c.call("trade.buy", product_id=buy_pid)
+        check("不能购买自己的商品", False)
+    except Exception as exc:
+        check("不能购买自己的商品", getattr(exc, "code", "") == "OWN_PRODUCT")
+    bought = other.call("trade.buy", product_id=buy_pid)
+    buy_tid = int(bought.get("transaction_id") or 0)
+    check("虚拟支付购买生成交易并标记售出",
+          buy_tid > 0 and bought.get("status") == "sold"
+          and c.call("product.get", product_id=buy_pid)["product"]["status"] == "sold")
+    bought_row = next((t for t in other.call("trade.list")["items"] if t["id"] == buy_tid), {})
+    check("虚拟购买进入买家的买入历史",
+          bought_row.get("my_role") == "buyer" and bought_row.get("title") == "直接购买测试教材"
+          and bought_row.get("price") == 15, bought_row)
+    try:
+        other.call("trade.buy", product_id=buy_pid)
+        check("已售出商品不能重复购买", False)
+    except Exception as exc:
+        check("已售出商品不能重复购买", getattr(exc, "code", "") == "ALREADY_SOLD")
+
     admin.call("settings.save", enabled=False, clear_key=True)
     view2 = admin.call("settings.get")["ai"]
     check("关闭后回到本地兜底", view2["has_key"] is False)

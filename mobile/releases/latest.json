@@ -1,31 +1,33 @@
 {
-  "version": "1.4.44",
-  "version_code": 48,
+  "version": "1.4.45",
+  "version_code": 49,
   "released_at": "2026-12-28",
   "notes": [
-    "设置页去掉两段 AI 接口说明文字（『在这里配置大模型接口…』与『配置后，商品描述生成…』），页面更简洁",
-    "本次为本地版本 1.4.44（APK versionCode 48），网页端仍等最后统一同步"
+    "详情页买家新增『立即购买』按钮：非卖家且已登录、商品在售时显示；弹出虚拟支付确认框，确认支付后商品标记已售出并生成交易历史",
+    "新增 trade.buy 接口：校验不能买自己的商品、已预订/已售出不可购买；事务内改为已售出并写入 transactions",
+    "详情页留言气泡/元信息去掉『情感：中性』后缀，只保留时间；机器人评分逻辑维护原样",
+    "本次为本地版本 1.4.45（APK versionCode 49），网页端仍等最后统一同步"
   ],
   "web_url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/",
   "web": {
-    "version": "1.4.44",
+    "version": "1.4.45",
     "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/"
   },
   "windows": {
-    "version": "1.4.44",
-    "version_code": 48,
-    "file": "CampusTrade-1.4.44-Windows.exe",
-    "size": 36082498,
-    "sha256": "07aac272c65e2357cda3f4fd8ac8dafad4652c476f36099a0a901b447f20853a",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.44-Windows.exe"
+    "version": "1.4.45",
+    "version_code": 49,
+    "file": "CampusTrade-1.4.45-Windows.exe",
+    "size": 36084819,
+    "sha256": "391dee5aab981f8426d6d1553402f2600b4d11d65ae310797f3cb4c6f51e319d",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.45-Windows.exe"
   },
   "android": {
-    "version": "1.4.44",
-    "version_code": 48,
-    "file": "CampusTradeMobile-1.4.44.apk",
+    "version": "1.4.45",
+    "version_code": 49,
+    "file": "CampusTradeMobile-1.4.45.apk",
     "size": 533441,
-    "sha256": "aacb0b25825ac2d61b72dca18f38aaa78fd8aaccbd3bb337153441847b0b5e52",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.44.apk"
+    "sha256": "899bdbc3f077849068fb47f65bf7d0397c26431699953ebafb97a5e16241d7cb",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.45.apk"
   },
   "local": {
     "available": true,

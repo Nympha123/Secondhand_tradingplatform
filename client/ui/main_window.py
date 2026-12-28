@@ -185,6 +185,7 @@ class MainWindow(QMainWindow):
 
         self.statusBar().showMessage("已连接服务器")
         self.toast = Toast(central)
+        self.detail.purchased.connect(self.toast.show_text)
         # 极简点线动画背景：铺在整个主窗口纯色底（#F3F4F1）上、卡片与文字下方
         self.dot_field = DotField(central)
 

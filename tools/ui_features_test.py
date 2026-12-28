@@ -22,7 +22,7 @@ from PyQt6.QtWidgets import QApplication, QFileDialog, QLabel, QPushButton  # no
 
 from client.net import Client  # noqa: E402
 from client.ui import theme  # noqa: E402
-from client.ui.dialogs import DetailDialog, PublishDialog  # noqa: E402
+from client.ui.dialogs import BuyDialog, DetailDialog, DetailPage, PublishDialog  # noqa: E402
 from client.ui.main_window import MainWindow, PAGE_DETAIL, PAGE_TRADES  # noqa: E402
 from client.ui.pages import TradesPage  # noqa: E402
 from server.ai import AIClient  # noqa: E402
@@ -277,6 +277,26 @@ def main():
         and buyer_view._all_items[0]["my_role"] == "buyer"
         and buyer_view._all_items[0]["id"] == tid))
     buyer_view.deleteLater()
+
+    print("\n[4c] 虚拟购买支付")
+    buy_pid = client.call("product.publish", title="立即购买测试耳机", description="模拟支付购买测试",
+                          price=32, category="数码电子", condition="九成新")["product_id"]
+    buy_view = DetailPage(bob, buy_pid)
+    buy_view.show()
+    check("买家详情页显示立即购买按钮", wait_until(
+        lambda: buy_view.product is not None and buy_view.buy_btn.isVisible()))
+    buy_dialog = BuyDialog(bob, buy_view.product, buy_view)
+    buy_dialog._pay()
+    check("虚拟支付生成交易记录", wait_until(lambda: buy_dialog.transaction_id > 0))
+    buy_dialog.close()
+    buy_view.reload()
+    check("购买后详情变为已售出并隐藏购买按钮", wait_until(
+        lambda: (buy_view.product or {}).get("status") == "sold" and not buy_view.buy_btn.isVisible()))
+    check("虚拟购买进入买家的交易历史", any(
+        t.get("id") == buy_dialog.transaction_id and t.get("my_role") == "buyer"
+        and t.get("title") == "立即购买测试耳机"
+        for t in bob.call("trade.list")["items"]))
+    buy_view.close()
     bob.close()
 
     print("\n[5] 个人中心四项统计与信誉")
