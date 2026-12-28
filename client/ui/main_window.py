@@ -22,6 +22,63 @@ NAV_ITEMS = ["首页", "我的收藏", "我的发布", "我的消息", "个人�
 PAGE_HOME, PAGE_FAVORITES, PAGE_MINE, PAGE_MESSAGES, PAGE_PROFILE, PAGE_SETTINGS = range(6)
 
 
+
+
+_UPDATE_CHECK_STARTED = False
+_UPDATE_PROMPTED = False
+_UPDATE_TASK = None
+
+
+def _prompt_update(parent, data):
+    """有新版本时弹一次更新提示；返回新版本号（没有更新或已提示过返回空串）。"""
+    global _UPDATE_PROMPTED
+    from version import APP_VERSION, is_newer
+    info = (data or {}).get("windows") or {}
+    latest = str(info.get("version") or (data or {}).get("version") or "")
+    if not latest or not is_newer(latest, APP_VERSION) or _UPDATE_PROMPTED:
+        return ""
+    _UPDATE_PROMPTED = True
+    notes = data.get("notes") or []
+    text = "\n".join("• " + str(n) for n in notes)
+    box = QMessageBox(parent)
+    box.setWindowTitle("发现新版本")
+    box.setIcon(QMessageBox.Icon.Information)
+    box.setText(f"发现新版本 v{latest}（当前 v{APP_VERSION}）")
+    box.setInformativeText(f"更新内容：\n{text}\n\n是否前往下载安装包？")
+    download = box.addButton("立即下载", QMessageBox.ButtonRole.AcceptRole)
+    box.addButton("稍后再说", QMessageBox.ButtonRole.RejectRole)
+    box.exec()
+    if box.clickedButton() is download:
+        url = str(info.get("url") or (data or {}).get("web_url") or "")
+        if url:
+            QDesktopServices.openUrl(QUrl(url))
+    return latest
+
+
+def start_startup_update_check(parent, delay_ms=2500):
+    """每次程序启动只在登录窗口显示后自动检测一次更新；失败静默。"""
+    global _UPDATE_CHECK_STARTED, _UPDATE_TASK
+    if _UPDATE_CHECK_STARTED:
+        return
+    _UPDATE_CHECK_STARTED = True
+
+    def run():
+        global _UPDATE_TASK
+        from version import APP_VERSION, UPDATE_MANIFEST_URL
+        url = os.environ.get("CT_UPDATE_URL") or UPDATE_MANIFEST_URL
+
+        def fetch():
+            req = urllib.request.Request(
+                url, headers={"User-Agent": f"CampusTradeDesktop/{APP_VERSION}"})
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+
+        _UPDATE_TASK = TaskRunner(parent)
+        _UPDATE_TASK.run(fetch, lambda data: _prompt_update(parent, data),
+                         lambda code, message: None)
+
+    QTimer.singleShot(delay_ms, run)
+
 class MainWindow(QMainWindow):
     logged_out = pyqtSignal()
 
@@ -37,7 +94,6 @@ class MainWindow(QMainWindow):
         self._unread_busy = False
 
         from version import APP_VERSION
-        self._update_checked = False
         self.setWindowTitle(f"校园易物 · 校园二手交易平台 v{APP_VERSION}")
         space = self.screen().availableGeometry()
         self.setMinimumSize(1000, 610)
@@ -50,57 +106,13 @@ class MainWindow(QMainWindow):
         self._unread_timer = QTimer(self)
         self._unread_timer.timeout.connect(self._refresh_unread)
         self._unread_timer.start(15000)
-        # 启动后自动检查云端更新清单（失败时静默，不影响本地版使用）
-        QTimer.singleShot(2500, lambda: self.check_for_updates(False))
 
     # ------------------------------------------------------------ 版本更新
-    def check_for_updates(self, manual: bool = False):
-        """读取云端 latest.json 并对比当前客户端版本；manual=True 时给出反馈。"""
-        if self._update_checked and not manual:
-            return
-        self._update_checked = True
-        from version import APP_VERSION, UPDATE_MANIFEST_URL
-        url = os.environ.get("CT_UPDATE_URL") or UPDATE_MANIFEST_URL
-
-        def fetch():
-            req = urllib.request.Request(
-                url, headers={"User-Agent": f"CampusTradeDesktop/{APP_VERSION}"})
-            with urllib.request.urlopen(req, timeout=5) as resp:
-                return json.loads(resp.read().decode("utf-8"))
-
-        self.tasks.run(fetch,
-                       lambda data: self._handle_update_manifest(data, manual),
-                       lambda code, message: (self.toast.show_text(
-                           "检查更新失败，本地版仍可正常使用") if manual else None))
-
     def _handle_update_manifest(self, data, manual=False):
-        from version import APP_VERSION, is_newer
-        info = (data or {}).get("windows") or {}
-        latest = str(info.get("version") or (data or {}).get("version") or "")
-        if not latest:
-            if manual:
-                self.toast.show_text("更新清单格式异常")
-            return
-        if not is_newer(latest, APP_VERSION):
-            if manual:
-                self.toast.show_text(f"当前已是最新版本 v{APP_VERSION}")
-            return
-        notes = data.get("notes") or []
-        self._last_update_prompt = latest
-        text = "\n".join("• " + str(n) for n in notes)
-        box = QMessageBox(self)
-        box.setWindowTitle("发现新版本")
-        box.setIcon(QMessageBox.Icon.Information)
-        box.setText(f"发现新版本 v{latest}（当前 v{APP_VERSION}）")
-        box.setInformativeText(f"更新内容：\n{text}\n\n是否前往下载安装包？")
-        download = box.addButton("立即下载", QMessageBox.ButtonRole.AcceptRole)
-        box.addButton("稍后再说", QMessageBox.ButtonRole.RejectRole)
-        box.exec()
-        if box.clickedButton() is download:
-            url = str(info.get("url") or (data or {}).get("web_url") or "")
-            if url:
-                QDesktopServices.openUrl(QUrl(url))
-                self.toast.show_text("已在浏览器打开下载页")
+        """兼容测试/人工调试入口；真正的自动检测在 app 启动时只跑一次。"""
+        latest = _prompt_update(self, data)
+        if latest:
+            self._last_update_prompt = latest
 
     # ------------------------------------------------------------------ 构建
     def _build(self):
@@ -280,13 +292,6 @@ class MainWindow(QMainWindow):
         layout.addStretch(1)
         layout.addWidget(hdivider())
         layout.addSpacing(6)
-
-        update = QPushButton("    检查更新")
-        update.setProperty("role", "nav")
-        update.setFixedHeight(40)
-        update.setCursor(Qt.CursorShape.PointingHandCursor)
-        update.clicked.connect(lambda: self.check_for_updates(True))
-        layout.addWidget(update)
 
         logout = QPushButton("    返回登录" if self.is_guest else "    退出登录")
         logout.setProperty("role", "nav")

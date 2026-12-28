@@ -17,7 +17,7 @@ from PyQt6.QtWidgets import QApplication  # noqa: E402
 from client.ui.visual import Arrival, reduced
 from client.ui import theme  # noqa: E402
 from client.ui.login import LoginWindow  # noqa: E402
-from client.ui.main_window import MainWindow  # noqa: E402
+from client.ui.main_window import MainWindow, start_startup_update_check  # noqa: E402
 
 APP_ICON = ROOT / "client" / "ui" / "app_icon.png"
 
@@ -53,6 +53,8 @@ def main():
     if not reduced():
         intro = Arrival(login)
         intro.start()
+    # 每次程序启动只自动检测一次更新；有更高版本时弹一次窗口
+    start_startup_update_check(login)
     sys.exit(app.exec())
 
 

@@ -93,7 +93,6 @@ class LoginWindow(QWidget):
         server_row.addWidget(colon)
         server_row.addWidget(self.port_input)
         server_row.addStretch(1)
-        server_row.addWidget(QLabel("课设 · 2026"))
         outer.addLayout(server_row)
 
         self.tab_login.clicked.connect(lambda: self._switch_tab(0))
