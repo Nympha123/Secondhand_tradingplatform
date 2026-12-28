@@ -12,20 +12,21 @@ from PyQt6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit,
 from client.browse_history import make_placeholder, record_view
 from client.ui.dialogs import AssistantPage, DetailPage, PublishDialog
 from client.ui.pages import (FavoritesPage, HomePage, MessagesPage, MyProductsPage,
-                             ProfilePage, SettingsPage)
+                             ProfilePage, SettingsPage, TradesPage)
 from client.ui.tasks import TaskRunner
 from client.ui.theme import ACCENT, ACCENT_SOFT, MUTED, repolish
 from client.ui.visual import (ActionButton, DotField, symbol,
                                button_icon, brand_mark, PageSignal)
 from client.ui.widgets import Toast, hdivider
 
-NAV_ITEMS = ["首页", "我的收藏", "我的发布", "我的消息", "个人中心", "设置", "小易"]
+NAV_ITEMS = ["首页", "我的收藏", "我的发布", "我的消息", "个人中心", "设置", "小易", "交易历史"]
 NAV_ICON_KEYS = {"小易": "AI 客服"}
 PAGE_HOME, PAGE_FAVORITES, PAGE_MINE, PAGE_MESSAGES, PAGE_PROFILE, PAGE_SETTINGS, PAGE_ASSISTANT = range(7)
-PAGE_DETAIL = 7  # 商品详情独立页面（不在侧栏显示，由商品卡片/小易进入）
+PAGE_TRADES = 7  # 交易历史（导航项）
+PAGE_DETAIL = 8  # 商品详情独立页面（不在侧栏显示，由商品卡片/小易进入）
 # 侧栏显示顺序：小易放在首页和我的收藏之间（页面索引保持不变，避免影响既有跳转）
 NAV_ORDER = [PAGE_HOME, PAGE_ASSISTANT, PAGE_FAVORITES, PAGE_MINE, PAGE_MESSAGES,
-             PAGE_PROFILE, PAGE_SETTINGS]
+             PAGE_TRADES, PAGE_PROFILE, PAGE_SETTINGS]
 
 
 
@@ -329,10 +330,11 @@ class MainWindow(QMainWindow):
         settings_scroll.setWidget(self.settings)
         # 小易 AI 客服：独立页面，与首页/我的消息同级
         self.assistant = AssistantPage(self.client)
+        self.trades = TradesPage(self.client)
         # 商品详情：独立页面，从商品卡片/小易进入时替换主内容区
         self.detail = DetailPage(self.client)
         self.pages = [self.home, self.favorites, self.my_products, self.messages,
-                      profile_scroll, settings_scroll, self.assistant, self.detail]
+                      profile_scroll, settings_scroll, self.assistant, self.trades, self.detail]
         for page in self.pages:
             self.stack.addWidget(page)
 
@@ -347,6 +349,7 @@ class MainWindow(QMainWindow):
         self.profile.show_all_requested.connect(lambda: self.switch_page(PAGE_MINE))
         self.settings.changed.connect(self._on_settings_changed)
         self.assistant.product_requested.connect(self.open_detail)
+        self.trades.rating_changed.connect(self._refresh_profile)
         self.detail.changed.connect(self.refresh_all)
         self.detail.back_requested.connect(self._leave_detail)
         self.detail.loaded.connect(self._on_detail_loaded)
@@ -374,6 +377,8 @@ class MainWindow(QMainWindow):
             self.my_products.reload()
         elif index == PAGE_MESSAGES:
             self.messages.reload()
+        elif index == PAGE_TRADES:
+            self.trades.reload()
         elif index == PAGE_PROFILE:
             self._refresh_profile()
         elif index == PAGE_SETTINGS:
@@ -513,6 +518,8 @@ class MainWindow(QMainWindow):
             self.my_products.reload()
         if self.stack.currentIndex() == PAGE_MESSAGES:
             self.messages.reload()
+        if self.stack.currentIndex() == PAGE_TRADES:
+            self.trades.reload()
         self._refresh_profile()
         self._refresh_unread()
 

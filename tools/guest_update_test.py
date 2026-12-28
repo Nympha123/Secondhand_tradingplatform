@@ -97,9 +97,10 @@ def main():
     check("游客标记 is_guest", win.is_guest)
     check("首页 12 件商品正常加载", wait_until(lambda: len(win.home.result.grid._products) == 12),
           len(win.home.result.grid._products))
-    check("游客已禁用需要登录的导航（收藏/发布/消息/设置）",
+    check("游客已禁用需要登录的导航（收藏/发布/消息/交易/设置）",
           not win.nav_buttons[1].isEnabled() and not win.nav_buttons[3].isEnabled()
-          and not win.nav_buttons[5].isEnabled() and win.nav_buttons[0].isEnabled())
+          and not win.nav_buttons[5].isEnabled() and not win.nav_buttons[7].isEnabled()
+          and win.nav_buttons[0].isEnabled())
     win.switch_page(1)
     check("游客切换受限页面被拦截", win.stack.currentIndex() == 0)
     check("游客发布被拦截", (win.open_publish(), True)[1] and win.stack.currentIndex() == 0)
@@ -132,7 +133,7 @@ def main():
     print("\n[5] 更新检测基础逻辑")
     check("版本号 is_newer 正常", is_newer("1.4.0", "1.3.0") and is_newer("1.3.1", "1.3.0")
           and not is_newer("1.3.0", "1.3.0") and not is_newer("1.2.9", "1.3.0"))
-    check("版本号为 1.4.42 且 code>=46", APP_VERSION == "1.4.42")
+    check("版本号为 1.4.43 且 code>=47", APP_VERSION == "1.4.43")
     import client.ui.main_window as mw
     from client.ui.login import LoginWindow as _LW  # noqa: F401
     c2 = Client("127.0.0.1", PORT, timeout=5)

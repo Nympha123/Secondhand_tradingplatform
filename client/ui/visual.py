@@ -14,6 +14,7 @@ PATHS = {
     "我的收藏": "M12 21L3.8 13C-2 6 6 0 12 7C18 0 26 6 20.2 13Z",
     "我的发布": "M3 10V21H21V10M12 15V2M6 8L12 2 18 8",
     "我的消息": "M3 4H21V17H11L6 21V17H3ZM7 9H17M7 12H13",
+    "交易历史": "M5 3H19V21H5ZM8 8H16M8 12H16M8 16H13",
     "个人中心": "M3 21C3 11 21 11 21 21M16 7A4 4 0 1 1 8 7A4 4 0 1 1 16 7",
     "设置": "M2 7H6M10 7H22M2 17H15M19 17H22M6 4H10V10H6ZM15 14H19V20H15Z",
     "AI 客服": "M3 14V11A9 9 0 0 1 21 11V17H17V11H21M3 11H7V17H3ZM19 17V21H12",
@@ -142,6 +143,11 @@ class MyProductsOrbit(EmptyOrbit):
 class MessagesOrbit(EmptyOrbit):
     """我的消息为空时的循环轨道（消息图标）。"""
     symbol_key = "我的消息"
+
+
+class TradesOrbit(EmptyOrbit):
+    """交易历史为空时的循环轨道（交易记录图标）。"""
+    symbol_key = "交易历史"
 
 
 class SearchOrbit(EmptyOrbit):

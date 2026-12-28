@@ -94,6 +94,10 @@ class Service:
             "message.send": self.send_message,
             "message.unread": self.unread_count,
             "message.inbox": self.message_inbox,
+            "trade.list": self.list_trades,
+            "trade.candidates": self.trade_candidates,
+            "trade.create": self.create_trade,
+            "trade.rate": self.rate_trade,
             "stats.sentiment": self.sentiment_stats,
             "search.semantic": self.semantic_search,
             "ai.describe": self.ai_describe,
@@ -179,25 +183,32 @@ class Service:
         self.db.execute("DELETE FROM sessions WHERE user_id = ?", (user["id"],))
         return {"ok": True}
 
+    def _received_ratings(self, user_id):
+        """用户收到的评分：卖家收到的买家评分 + 买家收到的卖家评分。"""
+        rows = self.db.query(
+            "SELECT buyer_rating AS score FROM transactions "
+            "WHERE seller_id = ? AND buyer_rating IS NOT NULL "
+            "UNION ALL SELECT seller_rating AS score FROM transactions "
+            "WHERE buyer_id = ? AND seller_rating IS NOT NULL",
+            (user_id, user_id))
+        return [int(r["score"]) for r in rows if r["score"] is not None]
+
     def _credit_score(self, user, stats):
-        """信誉分 0-100：基础 70 + 成交(≤15) + 留言口碑(≤15) + 发布(≤5) + 注册时长(≤5)。"""
-        counts = {"正面": 0, "中性": 0, "负面": 0}
-        for r in self.db.query(
-                "SELECT sentiment, COUNT(*) AS n FROM messages WHERE to_id = ? GROUP BY sentiment",
-                (user["id"],)):
-            if r["sentiment"] in counts:
-                counts[r["sentiment"]] = r["n"]
-        total = sum(counts.values())
-        feedback = (round(15 * (counts["正面"] + 0.5 * counts["中性"]) / total)
-                    if total else 8)
-        sold = self.db.query_one(
-            "SELECT COUNT(*) AS n FROM products WHERE seller_id = ? AND status = 'sold'",
-            (user["id"],))["n"]
+        """信誉分 0-100：基础 70 + 交易评分(≤20) + 成交笔数(≤5) + 发布(≤5) + 注册时长(≤5)。"""
+        ratings = self._received_ratings(user["id"])
+        if ratings:
+            # 1 星=0，3 星=10，5 星=20；没有收到评分时保留基础分 8
+            rating_bonus = round(20 * (sum(ratings) / len(ratings) - 1) / 4)
+        else:
+            rating_bonus = 8
+        completed = self.db.query_one(
+            "SELECT COUNT(*) AS n FROM transactions WHERE buyer_id = ? OR seller_id = ?",
+            (user["id"], user["id"]))["n"]
         age = self.db.query_one(
             "SELECT CAST(julianday('now','localtime') - julianday(created_at) AS INTEGER) AS days "
             "FROM users WHERE id = ?", (user["id"],))
         days = max(0, int(age["days"] or 0)) if age else 0
-        score = (70 + min(15, int(sold) * 3) + feedback
+        score = (70 + int(rating_bonus) + min(5, int(completed))
                  + min(5, int(stats.get("products", 0))) + min(5, days // 2))
         return max(0, min(100, int(score)))
 
@@ -210,7 +221,13 @@ class Service:
                 "SELECT COUNT(*) AS n FROM favorites WHERE user_id = ?", (user["id"],))["n"],
             "messages": self.db.query_one(
                 "SELECT COUNT(*) AS n FROM messages WHERE to_id = ?", (user["id"],))["n"],
+            "trades": self.db.query_one(
+                "SELECT COUNT(*) AS n FROM transactions WHERE buyer_id = ? OR seller_id = ?",
+                (user["id"], user["id"]))["n"],
         }
+        ratings = self._received_ratings(user["id"])
+        stats["rating_count"] = len(ratings)
+        stats["rating_avg"] = round(sum(ratings) / len(ratings), 2) if ratings else 0
         stats["credit"] = self._credit_score(user, stats)
         return {"user": _user_public(user), "stats": stats}
 
@@ -617,6 +634,115 @@ class Service:
         if not query:
             raise ApiError("BAD_REQUEST", "请输入搜索内容")
         return self.ai.parse_query(query)
+
+    # ------------------------------------------------------------ 交易历史 / 评分
+    def list_trades(self, ctx, d):
+        """当前用户作为买家或卖家的全部成交记录。"""
+        user = self._require(ctx)
+        uid = user["id"]
+        rows = self.db.query(
+            "SELECT t.*, b.nickname AS buyer_nickname, b.username AS buyer_username, "
+            "s.nickname AS seller_nickname, s.username AS seller_username "
+            "FROM transactions t JOIN users b ON b.id = t.buyer_id "
+            "JOIN users s ON s.id = t.seller_id "
+            "WHERE t.buyer_id = ? OR t.seller_id = ? ORDER BY t.id DESC",
+            (uid, uid))
+        items = []
+        for r in rows:
+            is_buyer = r["buyer_id"] == uid
+            my_rating = r["buyer_rating"] if is_buyer else r["seller_rating"]
+            other_rating = r["seller_rating"] if is_buyer else r["buyer_rating"]
+            counterpart = ({"id": r["seller_id"], "nickname": r["seller_nickname"],
+                            "username": r["seller_username"]} if is_buyer else
+                           {"id": r["buyer_id"], "nickname": r["buyer_nickname"],
+                            "username": r["buyer_username"]})
+            items.append({
+                "id": r["id"], "product_id": r["product_id"], "title": r["title"],
+                "price": r["price"], "thumb": r["thumb"] or "", "created_at": r["created_at"],
+                "buyer_id": r["buyer_id"], "seller_id": r["seller_id"],
+                "my_role": "buyer" if is_buyer else "seller",
+                "counterpart": counterpart,
+                "my_rating": int(my_rating) if my_rating is not None else 0,
+                "other_rating": int(other_rating) if other_rating is not None else 0,
+            })
+        return {"items": items}
+
+    def trade_candidates(self, ctx, d):
+        """卖家标记售出时可选的买家：留言过或收藏过该商品的用户。"""
+        user = self._require(ctx)
+        pid = int(d.get("product_id", 0) or 0)
+        product = self.db.query_one("SELECT seller_id FROM products WHERE id = ?", (pid,))
+        if not product:
+            raise ApiError("NOT_FOUND", "商品不存在")
+        if product["seller_id"] != user["id"]:
+            raise ApiError("FORBIDDEN", "只有卖家可以选择成交买家")
+        rows = self.db.query(
+            "SELECT u.id, u.username, u.nickname, "
+            "(SELECT COUNT(*) FROM messages m WHERE m.product_id = ? AND m.from_id = u.id) AS message_count, "
+            "(SELECT COUNT(*) FROM favorites f WHERE f.product_id = ? AND f.user_id = u.id) AS favorite_count "
+            "FROM users u WHERE u.id != ? AND ("
+            "EXISTS(SELECT 1 FROM messages m WHERE m.product_id = ? AND m.from_id = u.id) "
+            "OR EXISTS(SELECT 1 FROM favorites f WHERE f.product_id = ? AND f.user_id = u.id)) "
+            "ORDER BY message_count DESC, favorite_count DESC, u.id DESC",
+            (pid, pid, user["id"], pid, pid))
+        return {"items": rows}
+
+    def create_trade(self, ctx, d):
+        """登记一次成交：设置商品为已售出，并给买卖双方留下一条交易历史。"""
+        user = self._require(ctx)
+        pid = _to_int(d.get("product_id"), 0, 0, 10 ** 9)
+        buyer_id = _to_int(d.get("buyer_id"), 0, 0, 10 ** 9)
+        product = self.db.query_one(
+            "SELECT p.id, p.seller_id, p.status, p.title, p.price, i.thumb "
+            "FROM products p LEFT JOIN product_images i ON i.product_id = p.id WHERE p.id = ?",
+            (pid,))
+        if not product:
+            raise ApiError("NOT_FOUND", "商品不存在")
+        if product["seller_id"] != user["id"]:
+            raise ApiError("FORBIDDEN", "只能登记自己商品的成交")
+        buyer = self.db.query_one("SELECT id, nickname FROM users WHERE id = ?", (buyer_id,))
+        if not buyer:
+            raise ApiError("NOT_FOUND", "买家不存在，请检查买家数字 ID")
+        if buyer_id == user["id"]:
+            raise ApiError("BAD_BUYER", "不能选择自己作为买家")
+        if product["status"] == "sold" and self.db.query_one(
+                "SELECT 1 FROM transactions WHERE product_id = ?", (pid,)):
+            raise ApiError("ALREADY_SOLD", "该商品已经登记过成交记录")
+        with self.db.transaction() as conn:
+            cur = conn.execute(
+                "INSERT INTO transactions(product_id, seller_id, buyer_id, title, price, thumb) "
+                "VALUES(?,?,?,?,?,?)",
+                (pid, user["id"], buyer_id, product["title"], product["price"], product["thumb"] or ""))
+            tid = cur.lastrowid
+            conn.execute("UPDATE products SET status = 'sold' WHERE id = ?", (pid,))
+        return {"ok": True, "transaction_id": int(tid), "buyer_id": buyer_id,
+                "status": "sold", "status_text": STATUS_TEXT["sold"]}
+
+    def rate_trade(self, ctx, d):
+        """交易的一方给本次交易打 1-5 星；买家评分计入卖家信誉，卖家评分计入买家信誉。"""
+        user = self._require(ctx)
+        tid = int(d.get("transaction_id", 0) or 0)
+        try:
+            rating = int(d.get("rating", 0))
+        except (TypeError, ValueError):
+            rating = 0
+        if not 1 <= rating <= 5:
+            raise ApiError("BAD_RATING", "评分必须是 1 到 5 星")
+        trade = self.db.query_one("SELECT * FROM transactions WHERE id = ?", (tid,))
+        if not trade:
+            raise ApiError("NOT_FOUND", "交易记录不存在")
+        if user["id"] == trade["buyer_id"]:
+            column = "buyer_rating"
+            role = "buyer"
+        elif user["id"] == trade["seller_id"]:
+            column = "seller_rating"
+            role = "seller"
+        else:
+            raise ApiError("FORBIDDEN", "不能评价不属于自己的交易")
+        if trade[column] is not None:
+            raise ApiError("ALREADY_RATED", "这笔交易你已经评过分了")
+        self.db.execute(f"UPDATE transactions SET {column} = ? WHERE id = ?", (rating, tid))
+        return {"ok": True, "transaction_id": tid, "rating": rating, "my_role": role}
 
     def sentiment_stats(self, ctx, d):
         """卖家看板：自己收到的留言中的情感分布。"""

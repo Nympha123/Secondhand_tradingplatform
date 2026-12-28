@@ -244,6 +244,55 @@ def run_checks(db):
           and any(m.get("role") == "user" and "那可以当面交易吗" in str(m.get("content", ""))
                   for m in ctx_msgs),
           [(m.get("role"), str(m.get("content", ""))[:24]) for m in ctx_msgs])
+
+    print("\n[6b] 交易历史与五星评分")
+    buyer_id = other.call("auth.me")["user"]["id"]
+    seller_id = c.call("auth.me")["user"]["id"]
+    candidates = c.call("trade.candidates", product_id=pid)["items"]
+    check("成交买家候选包含留言用户", any(x["id"] == buyer_id for x in candidates), candidates)
+    try:
+        other.call("trade.create", product_id=pid, buyer_id=buyer_id)
+        check("非卖家不能登记成交", False)
+    except Exception as exc:
+        check("非卖家不能登记成交", getattr(exc, "code", "") == "FORBIDDEN")
+    created_trade = c.call("trade.create", product_id=pid, buyer_id=buyer_id)
+    tid = int(created_trade.get("transaction_id") or 0)
+    check("登记成交生成交易记录并标记售出",
+          tid > 0 and created_trade.get("status") == "sold"
+          and c.call("product.get", product_id=pid)["product"]["status"] == "sold", created_trade)
+    seller_list = c.call("trade.list")["items"]
+    seller_row = next((t for t in seller_list if t["id"] == tid), {})
+    check("卖家卖出历史显示商品与买家",
+          seller_row.get("my_role") == "seller" and seller_row.get("title") == "测试用蓝牙音箱"
+          and (seller_row.get("counterpart") or {}).get("id") == buyer_id, seller_row)
+    buyer_row = next((t for t in other.call("trade.list")["items"] if t["id"] == tid), {})
+    check("买家买入历史显示商品与卖家",
+          buyer_row.get("my_role") == "buyer"
+          and (buyer_row.get("counterpart") or {}).get("id") == seller_id, buyer_row)
+
+    seller_credit_before = c.call("auth.me")["stats"]["credit"]
+    other.call("trade.rate", transaction_id=tid, rating=5)
+    seller_stats = c.call("auth.me")["stats"]
+    check("买家五星评分计入卖家信誉",
+          seller_stats["credit"] > seller_credit_before
+          and seller_stats.get("rating_count") == 1
+          and seller_stats.get("rating_avg") == 5, seller_stats)
+    buyer_credit_before = other.call("auth.me")["stats"]["credit"]
+    c.call("trade.rate", transaction_id=tid, rating=4)
+    buyer_stats = other.call("auth.me")["stats"]
+    check("卖家评分计入买家信誉",
+          buyer_stats["credit"] > buyer_credit_before
+          and buyer_stats.get("rating_count") == 1
+          and buyer_stats.get("rating_avg") == 4, buyer_stats)
+    check("评分回填到交易记录",
+          next(t for t in c.call("trade.list")["items"] if t["id"] == tid)["my_rating"] == 4
+          and next(t for t in other.call("trade.list")["items"] if t["id"] == tid)["my_rating"] == 5)
+    try:
+        other.call("trade.rate", transaction_id=tid, rating=5)
+        check("同一方不能重复评分", False)
+    except Exception as exc:
+        check("同一方不能重复评分", getattr(exc, "code", "") == "ALREADY_RATED")
+
     admin.call("settings.save", enabled=False, clear_key=True)
     view2 = admin.call("settings.get")["ai"]
     check("关闭后回到本地兜底", view2["has_key"] is False)

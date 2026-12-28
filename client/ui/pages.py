@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QFileDialog, QFra
 from client.ui.tasks import TaskRunner
 from client.ui.theme import ACCENT, DANGER, MUTED, SUCCESS
 from client.ui.visual import (ActionButton, DotField, SectionTitle, FavoriteOrbit,
-                                MyProductsOrbit, MessagesOrbit, SearchOrbit, symbol)
+                                MyProductsOrbit, MessagesOrbit, SearchOrbit, TradesOrbit, symbol)
 from client.ui.widgets import (Combo, EmptyState, ProductGrid, crop_cover, decode_pixmap,
                                fmt_price, hdivider, short_time)
 
@@ -908,6 +908,262 @@ class MessagesPage(QWidget):
         return row
 
 
+class StarRating(QWidget):
+    """五星评分控件：可点击打分；评分后设为只读展示。"""
+
+    rated = pyqtSignal(int)
+
+    def __init__(self, value=0, enabled=True, parent=None):
+        super().__init__(parent)
+        self._value = max(0, min(5, int(value or 0)))
+        self._enabled = bool(enabled)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(1)
+        self.buttons = []
+        for score in range(1, 6):
+            btn = QPushButton("★")
+            btn.setFixedSize(25, 25)
+            btn.setAccessibleName(f"评 {score} 星")
+            btn.clicked.connect(lambda _checked=False, s=score: self._choose(s))
+            row.addWidget(btn)
+            self.buttons.append(btn)
+        self._refresh()
+
+    def _refresh(self):
+        for i, btn in enumerate(self.buttons, 1):
+            color = "#F0B400" if i <= self._value else "#C9CEC9"
+            btn.setStyleSheet(
+                "QPushButton {background:transparent;border:none;padding:0 1px;"
+                f"font-size:17pt;font-weight:700;color:{color};}}"
+                "QPushButton:hover {color:#F0B400;}"
+                "QPushButton:disabled {background:transparent;border:none;}")
+            btn.setEnabled(self._enabled)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor if self._enabled
+                          else Qt.CursorShape.ArrowCursor)
+            btn.setToolTip(f"给这次交易打 {i} 星" if self._enabled else "")
+
+    def _choose(self, score):
+        if not self._enabled:
+            return
+        self._value = score
+        self._enabled = False
+        self._refresh()
+        self.rated.emit(score)
+
+    def set_value(self, value, enabled=False):
+        self._value = max(0, min(5, int(value or 0)))
+        self._enabled = bool(enabled)
+        self._refresh()
+
+
+class TradesPage(QWidget):
+    """交易历史：我买到的 / 我卖出的，五星评分会计入对方信誉值。"""
+
+    rating_changed = pyqtSignal()
+
+    def __init__(self, client, parent=None):
+        super().__init__(parent)
+        self.client = client
+        self.tasks = TaskRunner(self)
+        self._mode = "buy"
+        self._all_items = []
+        self.rating_widgets = {}
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(12)
+
+        head = QHBoxLayout()
+        head.addWidget(SectionTitle("交易历史"))
+        self.count = QLabel("")
+        self.count.setObjectName("Muted")
+        head.addSpacing(8)
+        head.addWidget(self.count)
+        head.addStretch(1)
+        root.addLayout(head)
+
+        tab_row = QHBoxLayout()
+        tab_row.setSpacing(8)
+        self.tab_group = QButtonGroup(self)
+        self.tab_group.setExclusive(True)
+        self.buy_tab = QPushButton("我买到的")
+        self.sell_tab = QPushButton("我卖出的")
+        for btn, mode in ((self.buy_tab, "buy"), (self.sell_tab, "sell")):
+            btn.setProperty("role", "tab")
+            btn.setCheckable(True)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setFixedHeight(34)
+            btn.clicked.connect(lambda _checked=False, m=mode: self._set_mode(m))
+            self.tab_group.addButton(btn)
+            tab_row.addWidget(btn)
+        tab_row.addStretch(1)
+        self.buy_tab.setChecked(True)
+        root.addLayout(tab_row)
+
+        hint = QLabel("交易完成后可以给本次交易打 1–5 星，评分会计入对方的信誉值。")
+        hint.setStyleSheet(f"color:{MUTED};font-size:10pt;")
+        hint.setWordWrap(True)
+        root.addWidget(hint)
+
+        self.list_widget = QWidget()
+        self.list_layout = QVBoxLayout(self.list_widget)
+        self.list_layout.setContentsMargins(0, 0, 0, 0)
+        self.list_layout.setSpacing(10)
+        self.list_layout.addStretch(1)
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setWidget(self.list_widget)
+        root.addWidget(self.scroll, 1)
+
+        self.empty = EmptyState("还没有交易记录",
+                                "卖家标记售出并选择买家后，这笔交易会出现在这里",
+                                art_factory=TradesOrbit)
+        root.addWidget(self.empty, 1)
+        self.empty.hide()
+
+    def _set_mode(self, mode):
+        self._mode = mode
+        self.buy_tab.setChecked(mode == "buy")
+        self.sell_tab.setChecked(mode == "sell")
+        self._render()
+
+    def reload(self):
+        self.count.setText("正在加载…")
+        self.tasks.run(lambda: self.client.call("trade.list"),
+                       self._on_list, self._on_error)
+
+    def _on_list(self, data):
+        self._all_items = data.get("items") or []
+        # 首次进入/切换后，如果当前标签没有记录而另一个有，自动切到有记录的那边
+        has_buy = any(t.get("my_role") == "buyer" for t in self._all_items)
+        has_sell = any(t.get("my_role") == "seller" for t in self._all_items)
+        if self._mode == "buy" and not has_buy and has_sell:
+            self._mode = "sell"
+        elif self._mode == "sell" and not has_sell and has_buy:
+            self._mode = "buy"
+        self.buy_tab.setChecked(self._mode == "buy")
+        self.sell_tab.setChecked(self._mode == "sell")
+        self._render()
+
+    def _on_error(self, code, message):
+        self.count.setText("加载失败 · " + message)
+
+    def _render(self):
+        while self.list_layout.count() > 1:
+            item = self.list_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        self.rating_widgets = {}
+        all_items = self._all_items
+        buy_n = sum(1 for t in all_items if t.get("my_role") == "buyer")
+        sell_n = sum(1 for t in all_items if t.get("my_role") == "seller")
+        self.count.setText(f"共 {len(all_items)} 笔 · 买入 {buy_n} / 卖出 {sell_n}")
+        items = [t for t in all_items
+                 if (t.get("my_role") == "buyer") == (self._mode == "buy")]
+        self.empty.setVisible(not items)
+        self.scroll.setVisible(bool(items))
+        for trade in items:
+            self.list_layout.insertWidget(self.list_layout.count() - 1, self._trade_card(trade))
+
+    def _trade_card(self, trade: dict) -> QWidget:
+        card = QFrame()
+        card.setObjectName("Panel")
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(16, 12, 16, 12)
+        lay.setSpacing(8)
+
+        top = QHBoxLayout()
+        top.setSpacing(12)
+        thumb = decode_pixmap(trade.get("thumb") or "")
+        if thumb is not None and not thumb.isNull():
+            pic = QLabel()
+            pic.setFixedSize(92, 68)
+            pic.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            pic.setPixmap(crop_cover(thumb, 92, 68))
+            pic.setStyleSheet("background:#ECEFEB;border-radius:4px;")
+            top.addWidget(pic)
+
+        info = QVBoxLayout()
+        info.setSpacing(3)
+        title_row = QHBoxLayout()
+        title_row.setSpacing(8)
+        title = QLabel(trade.get("title") or "")
+        title.setTextFormat(Qt.TextFormat.PlainText)
+        title.setWordWrap(True)
+        title.setStyleSheet("font-weight:600;font-size:11.5pt;")
+        title_row.addWidget(title, 1)
+        role_key = trade.get("my_role")
+        role = QLabel("买入" if role_key == "buyer" else "卖出")
+        if role_key == "buyer":
+            role.setStyleSheet("background:#EAF7EF;color:#12613C;border-radius:3px;"
+                               "padding:2px 8px;font-size:9pt;")
+        else:
+            role.setStyleSheet("background:#FFF4E5;color:#864006;border-radius:3px;"
+                               "padding:2px 8px;font-size:9pt;")
+        title_row.addWidget(role, 0, Qt.AlignmentFlag.AlignTop)
+        info.addLayout(title_row)
+
+        line = QHBoxLayout()
+        price = QLabel(fmt_price(trade.get("price")))
+        price.setStyleSheet("font-weight:700;font-size:12pt;")
+        line.addWidget(price)
+        line.addStretch(1)
+        when = QLabel(short_time(trade.get("created_at", "")))
+        when.setStyleSheet(f"color:{MUTED};font-size:10pt;")
+        line.addWidget(when)
+        info.addLayout(line)
+
+        friend = trade.get("counterpart") or {}
+        who = "卖家" if role_key == "buyer" else "买家"
+        cp = QLabel(f"{who}：{friend.get('nickname', '用户')}  @{friend.get('username', '')}")
+        cp.setStyleSheet(f"color:{MUTED};font-size:10pt;")
+        info.addWidget(cp)
+        top.addLayout(info, 1)
+        lay.addLayout(top)
+        lay.addWidget(hdivider())
+
+        rating_row = QHBoxLayout()
+        rating_row.setSpacing(6)
+        mine = int(trade.get("my_rating") or 0)
+        label = QLabel("我的评分")
+        label.setStyleSheet(f"color:{MUTED};font-size:10pt;")
+        rating_row.addWidget(label)
+        stars = StarRating(mine, enabled=mine == 0)
+        if mine == 0:
+            stars.rated.connect(
+                lambda score, tid=int(trade["id"]), widget=stars: self._rate(tid, widget, score))
+        self.rating_widgets[int(trade["id"])] = stars
+        rating_row.addWidget(stars)
+        if mine:
+            done = QLabel(f"{mine} 星")
+            done.setStyleSheet(f"color:{SUCCESS};font-size:10pt;font-weight:600;")
+            rating_row.addWidget(done)
+        else:
+            tip = QLabel("点击星星打分")
+            tip.setStyleSheet(f"color:{MUTED};font-size:10pt;")
+            rating_row.addWidget(tip)
+        rating_row.addStretch(1)
+        other = int(trade.get("other_rating") or 0)
+        other_label = QLabel("对方评分：" + (f"{other} 星" if other else "尚未评分"))
+        other_label.setStyleSheet(f"color:{MUTED};font-size:10pt;")
+        rating_row.addWidget(other_label)
+        lay.addLayout(rating_row)
+        return card
+
+    def _rate(self, trade_id, widget, score):
+        def done(data):
+            self.rating_changed.emit()
+            self.reload()
+
+        def fail(code, message):
+            widget.set_value(0, enabled=True)
+            QMessageBox.warning(self, "评分失败", message)
+
+        self.tasks.run(
+            lambda: self.client.call("trade.rate", transaction_id=trade_id, rating=score),
+            done, fail)
+
+
 class SettingsPage(QWidget):
     """AI 运行期配置：服务商、接口地址、模型、Key，保存后服务端立即热加载。"""
 
@@ -1236,4 +1492,3 @@ class SettingsPage(QWidget):
     def _set_busy(self, busy: bool):
         self.save_btn.setEnabled(not busy and self._admin)
         self.save_btn.setText("保存中…" if busy else "保存设置")
-

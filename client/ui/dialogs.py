@@ -3,14 +3,14 @@ import base64
 
 from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
-from PyQt6.QtWidgets import (QDialog, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout,
-                             QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
+from PyQt6.QtWidgets import (QButtonGroup, QDialog, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout,
+                             QHBoxLayout, QLabel, QLineEdit, QPushButton, QRadioButton, QScrollArea,
                              QSizePolicy, QTextEdit, QVBoxLayout, QWidget)
 
 from client.ui.visual import ActionButton, DotField, SectionTitle, symbol
 from PyQt6.QtGui import QIcon
 from client.ui.tasks import TaskRunner
-from client.ui.theme import CATEGORY_COLORS, MUTED, PRICE, repolish
+from client.ui.theme import CATEGORY_COLORS, DANGER, MUTED, PRICE, repolish
 from client.ui.widgets import (CategoryMark, ChatBubble, Combo, crop_cover, decode_pixmap,
                                fmt_price, hdivider, short_time)
 
@@ -493,7 +493,7 @@ class DetailPage(QWidget):
         self.status_btn = QPushButton("标记已预订")
         self.status_btn.setProperty("role", "ghost")
         self.status_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.status_btn.clicked.connect(self.change_status)
+        self.status_btn.clicked.connect(self._on_status_clicked)
         self.status_btn.hide()
         actions.addWidget(self.status_btn)
         self.delete_btn = QPushButton("下架商品")
@@ -712,6 +712,18 @@ class DetailPage(QWidget):
         self.tasks.run(lambda: self.client.call("favorite.toggle", product_id=self.product_id),
                        done, lambda c, m: self.fav_btn.setEnabled(True))
 
+    def _on_status_clicked(self):
+        """标记售出时先选择成交买家，生成交易历史；其他状态流转沿用原逻辑。"""
+        if not self.is_owner or not self.product:
+            return
+        if self._next_status == "sold":
+            dialog = BuyerDialog(self.client, self.product_id, self)
+            if dialog.exec():
+                self.changed.emit()
+                self.reload()
+            return
+        self.change_status()
+
     def change_status(self):
         """卖家流转商品状态：在售 → 已预订 → 已售出 → 重新上架。"""
         if not self.is_owner:
@@ -735,6 +747,118 @@ class DetailPage(QWidget):
     def _on_deleted(self, data):
         self.changed.emit()
         self.back_requested.emit()
+
+
+class BuyerDialog(QDialog):
+    """卖家标记售出前选择成交买家：优先选留言/收藏过的人，也可输入数字 ID。"""
+
+    def __init__(self, client, product_id, parent=None):
+        super().__init__(parent)
+        self.client = client
+        self.product_id = int(product_id)
+        self.buyer_id = 0
+        self.transaction_id = 0
+        self.tasks = TaskRunner(self)
+        self.setWindowTitle("选择成交买家")
+        self.setModal(True)
+        self.setMinimumWidth(440)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(22, 18, 22, 18)
+        root.setSpacing(10)
+        title = QLabel("谁买走了这件商品？")
+        title.setStyleSheet("font-size:13pt;font-weight:700;")
+        root.addWidget(title)
+        hint = QLabel("确认后商品会标记为已售出，并生成买卖双方的交易历史。")
+        hint.setWordWrap(True)
+        hint.setStyleSheet(f"color:{MUTED};font-size:10pt;")
+        root.addWidget(hint)
+        self.list_holder = QWidget()
+        self.list_layout = QVBoxLayout(self.list_holder)
+        self.list_layout.setContentsMargins(0, 0, 0, 0)
+        self.list_layout.setSpacing(3)
+        root.addWidget(self.list_holder)
+        self.loading = QLabel("正在加载留言/收藏过这件商品的买家…")
+        self.loading.setWordWrap(True)
+        self.loading.setStyleSheet(f"color:{MUTED};font-size:10pt;")
+        root.addWidget(self.loading)
+        self.id_input = QLineEdit()
+        self.id_input.setPlaceholderText("或者直接输入成交买家的数字 ID，例如 100002")
+        self.id_input.returnPressed.connect(self._confirm)
+        root.addWidget(self.id_input)
+        self.error = QLabel("")
+        self.error.setWordWrap(True)
+        self.error.setStyleSheet(f"color:{DANGER};font-size:10pt;")
+        root.addWidget(self.error)
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        cancel = QPushButton("取消")
+        cancel.setProperty("role", "ghost")
+        cancel.setCursor(Qt.CursorShape.PointingHandCursor)
+        cancel.clicked.connect(self.reject)
+        buttons.addWidget(cancel)
+        self.ok_btn = ActionButton("确认售出")
+        self.ok_btn.clicked.connect(self._confirm)
+        buttons.addWidget(self.ok_btn)
+        root.addLayout(buttons)
+        self._group = QButtonGroup(self)
+        self._group.setExclusive(True)
+        self.tasks.run(lambda: self.client.call("trade.candidates", product_id=self.product_id),
+                       self._on_candidates, self._on_fail)
+
+    def _on_candidates(self, data):
+        items = data.get("items") or []
+        for old in list(self._group.buttons()):
+            self._group.removeButton(old)
+            old.deleteLater()
+        if not items:
+            self.loading.setText("还没有人留言或收藏这件商品，请在下面输入买家数字 ID。")
+            self.loading.show()
+            return
+        self.loading.hide()
+        for item in items:
+            rb = QRadioButton(
+                f"{item.get('nickname', '')}  @{item.get('username', '')}  "
+                f"· 留言 {item.get('message_count', 0)} · 收藏 {item.get('favorite_count', 0)}")
+            rb.setProperty("buyer_id", int(item.get("id") or 0))
+            rb.setStyleSheet("font-size:10pt;padding:3px;")
+            self._group.addButton(rb)
+            self.list_layout.addWidget(rb)
+        first = self._group.buttons()[0] if self._group.buttons() else None
+        if first is not None:
+            first.setChecked(True)
+
+    def _on_fail(self, code, message):
+        self.loading.setText("买家列表加载失败：" + message)
+        self.loading.show()
+
+    def _confirm(self):
+        buyer_id = 0
+        checked = self._group.checkedButton()
+        if checked is not None:
+            buyer_id = int(checked.property("buyer_id") or 0)
+        text = self.id_input.text().strip()
+        if text:
+            if not text.isdigit():
+                self.error.setText("买家 ID 应为纯数字，例如 100002")
+                return
+            buyer_id = int(text)
+        if not buyer_id:
+            self.error.setText("请选择一位买家，或输入买家数字 ID")
+            return
+        self.error.setText("正在确认成交…")
+        self.ok_btn.setEnabled(False)
+        self.tasks.run(
+            lambda: self.client.call("trade.create", product_id=self.product_id, buyer_id=buyer_id),
+            self._done, self._fail)
+
+    def _done(self, data):
+        self.transaction_id = int(data.get("transaction_id") or 0)
+        self.buyer_id = int(data.get("buyer_id") or 0)
+        self.accept()
+
+    def _fail(self, code, message):
+        self.ok_btn.setEnabled(True)
+        self.error.setText(message)
 
 
 class DetailDialog(_BaseDialog):

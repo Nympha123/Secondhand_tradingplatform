@@ -70,9 +70,24 @@ CREATE TABLE IF NOT EXISTS settings (
     updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
+CREATE TABLE IF NOT EXISTS transactions (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id     INTEGER,
+    seller_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    buyer_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title          TEXT NOT NULL,
+    price          REAL NOT NULL,
+    thumb          TEXT NOT NULL DEFAULT '',
+    buyer_rating   INTEGER,
+    seller_rating  INTEGER,
+    created_at     TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
 CREATE INDEX IF NOT EXISTS idx_products_category ON products(category);
 CREATE INDEX IF NOT EXISTS idx_products_created ON products(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_product ON messages(product_id, id);
+CREATE INDEX IF NOT EXISTS idx_transactions_buyer ON transactions(buyer_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_transactions_seller ON transactions(seller_id, id DESC);
 """
 
 

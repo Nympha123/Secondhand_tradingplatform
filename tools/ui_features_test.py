@@ -23,7 +23,8 @@ from PyQt6.QtWidgets import QApplication, QFileDialog, QLabel, QPushButton  # no
 from client.net import Client  # noqa: E402
 from client.ui import theme  # noqa: E402
 from client.ui.dialogs import DetailDialog, PublishDialog  # noqa: E402
-from client.ui.main_window import MainWindow  # noqa: E402
+from client.ui.main_window import MainWindow, PAGE_DETAIL, PAGE_TRADES  # noqa: E402
+from client.ui.pages import TradesPage  # noqa: E402
 from server.ai import AIClient  # noqa: E402
 from server.db import Database  # noqa: E402
 from server.net import TradeServer  # noqa: E402
@@ -85,8 +86,10 @@ def main():
     win.show()
     check("首页加载本人以外的 8 件", wait_until(lambda: len(win.home.result.grid._products) == 8))
     check("导航新增我的消息", win.nav_buttons[3].text().strip() == "我的消息")
-    check("侧边栏 7 个导航含小易", len(win.nav_buttons) == 7
-          and win.nav_buttons[6].text().strip() == "小易")
+    check("侧边栏 8 个导航含小易和交易历史", len(win.nav_buttons) == 8
+          and win.nav_buttons[6].text().strip() == "小易"
+          and win.nav_buttons[7].text().strip() == "交易历史")
+    check("交易历史是独立页面", hasattr(win, "trades") and win.trades is win.pages[7])
     check("小易是独立页面且无悬浮窗",
           hasattr(win, "assistant") and win.assistant is win.pages[6]
           and not hasattr(win, "assistant_fab")
@@ -218,7 +221,7 @@ def main():
     win.open_detail(pid)
     detail = win.detail
     check("点商品进入详情独立页面（不是弹窗）",
-          win.stack.currentIndex() == 7
+          win.stack.currentIndex() == PAGE_DETAIL
           and wait_until(lambda: detail.title_label.text() == "带图测试台灯"))
     check("详情页大图为 360×360", detail.mark.width() == 360 and detail.mark.height() == 360)
     check("详情封面为图片", detail.mark.pixmap() is not None and not detail.mark.pixmap().isNull())
@@ -235,7 +238,9 @@ def main():
     print("\n[4] 未读消息与消息中心")
     bob = Client("127.0.0.1", PORT, timeout=10)
     bob.connect()
-    bob.token = bob.call("auth.login", username="100002", password="123456")["token"]
+    bob_login = bob.call("auth.login", username="100002", password="123456")
+    bob.token = bob_login["token"]
+    bob_id = bob_login["user"]["id"]
     bob.call("message.send", product_id=pid, content="老板，这台灯还在吗？可以小刀吗？")
     check("未读计数变为 1", wait_until(lambda: client.call("message.unread")["count"] == 1, 5))
     win._refresh_unread()
@@ -247,6 +252,31 @@ def main():
     client.call("message.list", product_id=pid)
     win._refresh_unread()
     check("打开会话后角标清零", wait_until(lambda: "●" not in win.nav_buttons[3].text()))
+
+    print("\n[4b] 交易历史与五星评分")
+    trade_created = client.call("trade.create", product_id=pid, buyer_id=bob_id)
+    tid = int(trade_created.get("transaction_id") or 0)
+    check("登记成交成功", tid > 0 and trade_created.get("status") == "sold")
+    win.switch_page(PAGE_TRADES)
+    check("交易历史页显示卖出记录", wait_until(lambda: len(win.trades._all_items) == 1
+          and win.trades._all_items[0]["id"] == tid
+          and win.trades._all_items[0]["my_role"] == "seller"))
+    check("交易历史有买/卖两个标签",
+          win.trades.buy_tab.text() == "我买到的" and win.trades.sell_tab.text() == "我卖出的")
+    win.trades.sell_tab.click()
+    check("切换到卖出标签显示记录", wait_until(lambda: len(win.trades.rating_widgets) == 1))
+    check("卖出记录有五星评分控件",
+          tid in win.trades.rating_widgets and len(win.trades.rating_widgets[tid].buttons) == 5)
+    win.trades.rating_widgets[tid].buttons[4].click()
+    check("点击五星后评分保存到交易记录", wait_until(
+        lambda: next((t for t in win.trades._all_items if t["id"] == tid), {}).get("my_rating") == 5))
+    buyer_view = TradesPage(bob)
+    buyer_view.reload()
+    check("买家也能看到这笔买入历史", wait_until(
+        lambda: len(buyer_view._all_items) == 1
+        and buyer_view._all_items[0]["my_role"] == "buyer"
+        and buyer_view._all_items[0]["id"] == tid))
+    buyer_view.deleteLater()
     bob.close()
 
     print("\n[5] 个人中心四项统计与信誉")
