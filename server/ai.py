@@ -256,6 +256,140 @@ class AIClient:
         valid = {it["id"] for it in items}
         return [int(i) for i in ids if isinstance(i, (int, float)) and int(i) in valid]
 
+    # --------------------------------------------------- AI 填写发布表单
+    def suggest_listing(self, title, category, condition):
+        """根据名称/分类/成色补全价格、标签、介绍，返回 (dict, source)。"""
+        prompt = (
+            "你是校园二手交易平台的发布助手。请根据下面的商品信息，"
+            "补全适合校园二手交易的参考售价、3~5 个标签和一段 80~130 字的中文介绍。\n"
+            "要求：介绍真诚具体，不夸大，不提“AI”，不要 emoji、不要编号；标签用逗号分隔。"
+            "只输出 JSON：{\"price\": 数字, \"tags\": \"标签1,标签2\", \"description\": \"介绍\"}\n"
+            f"商品名称：{title}\n分类：{category}\n成色：{condition}"
+        )
+        raw = self._chat(
+            [{"role": "system", "content": "你是严谨的二手商品发布助手，只输出 JSON。"},
+             {"role": "user", "content": prompt}],
+            temperature=0.5, max_tokens=500,
+        )
+        parsed = self._parse_listing(raw)
+        if parsed:
+            return parsed, "ai"
+        return self._local_listing(title, category, condition), "local"
+
+    @staticmethod
+    def _parse_listing(raw):
+        if not raw:
+            return None
+        match = re.search(r"\{.*\}", raw, re.S)
+        if not match:
+            return None
+        try:
+            obj = json.loads(match.group(0))
+        except (json.JSONDecodeError, TypeError):
+            return None
+        if not isinstance(obj, dict):
+            return None
+        raw_price = obj.get("price")
+        try:
+            digits = re.sub(r"[^0-9.\-]", "", str(raw_price))
+            price = int(round(float(digits)))
+        except (TypeError, ValueError):
+            return None
+        if price <= 0:
+            return None
+        price = min(100000, price)
+        raw_tags = obj.get("tags")
+        if isinstance(raw_tags, list):
+            raw_tags = ",".join(str(v) for v in raw_tags if isinstance(v, str))
+        tags = re.sub(r"[#＃]", "", str(raw_tags or ""))
+        tags = ",".join([t.strip() for t in re.split(r"[,，、\s]+", tags) if t.strip()][:6])
+        tags = tags[:80]
+        description = str(obj.get("description") or "").strip()
+        if not description:
+            return None
+        return {"price": price, "tags": tags, "description": description[:1000]}
+
+    def _local_listing(self, title, category, condition):
+        base = self.CATEGORY_BASE.get(category, 100)
+        rate = self.CONDITION_RATE.get(condition, 0.6)
+        price = max(1, int(round(base * rate)))
+        words = []
+        for word in re.split(r"[《》\s,，/、()（）+－\-—_:：]+", title or ""):
+            word = word.strip()
+            if 2 <= len(word) <= 8 and word not in words:
+                words.append(word)
+        tags = []
+        for word in words[:2] + [category, condition, "闲置"]:
+            if word and word not in tags:
+                tags.append(word)
+        return {
+            "price": price,
+            "tags": ",".join(tags[:5])[:80],
+            "description": self._local_description(title, category, condition, price),
+        }
+
+    # --------------------------------------------------- 商品详情 AI 识图评估
+    def assess_product(self, title, category, condition, price, description,
+                       image_b64="", image_mime="image/jpeg"):
+        """根据商品图片与介绍生成总结，返回 (summary, source, saw_image, note)。"""
+        base = (
+            "请评估下面这件校园二手商品：先识别商品图片中的物品、外观成色、配件等可见信息，"
+            "再结合卖家介绍，用不超过 120 字中文总结它是什么、当前状态和交易时值得注意的点。"
+            "不要夸大，不要编造图片中看不清的细节，不要 emoji；只输出 JSON：{\"summary\": \"总结\"}\n"
+            f"商品名称：{title}\n分类：{category}\n成色：{condition}\n价格：{price} 元\n"
+            f"卖家介绍：{(description or '卖家未填写描述')[:600]}"
+        )
+        has_image = bool(str(image_b64 or "").strip())
+        if has_image and self.available:
+            image_url = f"data:{image_mime or 'image/jpeg'};base64,{image_b64}"
+            content = [
+                {"type": "text", "text": base},
+                {"type": "image_url", "image_url": {"url": image_url}},
+            ]
+            raw = self._chat(
+                [{"role": "system", "content": "你是校园二手商品的识图评估助手，只输出 JSON。"},
+                 {"role": "user", "content": content}],
+                temperature=0.2, max_tokens=320,
+            )
+            summary = self._parse_summary(raw)
+            if summary:
+                return summary, "ai", True, ""
+        if self.available:
+            raw = self._chat(
+                [{"role": "system", "content": "你是校园二手商品的评估助手，只输出 JSON。"},
+                 {"role": "user", "content": base}],
+                temperature=0.2, max_tokens=320,
+            )
+            summary = self._parse_summary(raw)
+            if summary:
+                note = "当前模型未能识图，已根据商品文字信息总结。" if has_image else "商品没有图片，已根据文字信息总结。"
+                return summary, "ai_text", False, note
+        desc = str(description or "").strip()
+        if desc:
+            summary = (f"{condition}的{category}「{title}」，卖家介绍：{desc[:110]}"
+                       "。交易前建议核对实物成色、配件并当面验货。")
+        else:
+            summary = (f"{condition}的{category}「{title}」，卖家未填写详细描述。"
+                       "交易前建议查看实物图片，确认成色和配件后再当面验货。")
+        note = "当前未启用 AI 识图，已根据商品文字信息生成参考总结。"
+        return summary[:240], "local", False, note
+
+    @staticmethod
+    def _parse_summary(raw):
+        if not raw:
+            return None
+        match = re.search(r"\{.*\}", raw, re.S)
+        if match:
+            try:
+                obj = json.loads(match.group(0))
+                summary = str(obj.get("summary") or "").strip()
+                if summary:
+                    return summary[:500]
+            except (json.JSONDecodeError, TypeError, AttributeError):
+                pass
+        text = AIClient._clean(raw)
+        return text[:500] if text else None
+
     # ------------------------------------------------------------- 智能估价
     CATEGORY_BASE = {"教材书籍": 60, "数码电子": 400, "生活用品": 120, "运动器材": 150,
                      "服饰鞋包": 200, "乐器文娱": 300, "其他": 100}

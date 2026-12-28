@@ -16,7 +16,7 @@ LIBS = ROOT / ".libs"
 if LIBS.is_dir():
     sys.path.insert(0, str(LIBS))
 
-from PyQt6.QtCore import Qt  # noqa: E402
+from PyQt6.QtCore import QPoint, Qt  # noqa: E402
 from PyQt6.QtGui import QFont  # noqa: E402
 from PyQt6.QtWidgets import QApplication, QFileDialog, QLabel, QPushButton  # noqa: E402
 
@@ -198,6 +198,15 @@ def main():
           win.stack.currentIndex() == PAGE_PUBLISH and win.stack.currentWidget() is win.publish
           and win.publish.back_btn.isVisible())
     dialog = win.publish
+    app.processEvents()
+    check("独立页面返回键为无文字图标",
+          dialog.back_btn.text() == "" and not dialog.back_btn.icon().isNull()
+          and dialog.back_btn.toolTip() == "返回")
+    ys = [w.mapTo(dialog, QPoint(0, 0)).y()
+          for w in (dialog.title_input, dialog.category_box, dialog.price_box,
+                    dialog.tags_input, dialog.desc_input, dialog.img_preview)]
+    check("发布页为登录式纵向布局（名称/分类/价格/标签/介绍/图片）",
+          ys == sorted(ys) and len(set(ys)) == len(ys), ys)
     dialog.title_input.setText("带图测试台灯")
     dialog.category_box.setCurrentText("生活用品")
     dialog.price_box.setValue(50)
@@ -205,6 +214,15 @@ def main():
     dialog.choose_image()
     check("选图后生成 base64", bool(dialog.image_b64) and bool(dialog.thumb_b64))
     check("预览图已显示", dialog.img_preview.pixmap() is not None and not dialog.img_preview.pixmap().isNull())
+    dialog.tags_input.clear()
+    dialog.desc_input.clear()
+    dialog.fill_with_ai()
+    check("点击AI填写自动补全价格/标签/介绍", wait_until(
+        lambda: dialog.price_box.value() > 0 and bool(dialog.tags_input.text().strip())
+        and len(dialog.desc_input.toPlainText()) > 10), dialog.ai_fill_hint.text())
+    check("AI填写按钮在右下角", dialog.ai_fill_btn.isVisible()
+          and dialog.ai_fill_btn.x() < dialog.submit.x())
+    check("AI填写来源标记", "本地参考" in dialog.ai_fill_hint.text(), dialog.ai_fill_hint.text())
     dialog.estimate_price()
     check("AI 估价返回区间", wait_until(lambda: dialog._estimate is not None, 15),
           dialog.estimate_label.text())
@@ -239,7 +257,17 @@ def main():
           and wait_until(lambda: detail.title_label.text() == "带图测试台灯"))
     check("详情页大图为 360×360", detail.mark.width() == 360 and detail.mark.height() == 360)
     check("详情封面为图片", detail.mark.pixmap() is not None and not detail.mark.pixmap().isNull())
-    check("详情页有返回按钮", detail.back_btn.isVisible())
+    check("详情页返回键为无文字图标", detail.back_btn.isVisible()
+          and detail.back_btn.text() == "" and not detail.back_btn.icon().isNull())
+    check("商品详情有AI评估按钮且在收藏前",
+          detail.ai_assess_btn.isVisible() and detail.ai_assess_btn.text() == "AI评估"
+          and detail.ai_assess_btn.x() < detail.fav_btn.x())
+    detail.assess_product()
+    check("AI评估可生成图文总结", wait_until(
+        lambda: detail.ai_assess_label.text() and "失败" not in detail.ai_assess_label.text()
+        and "正在" not in detail.ai_assess_label.text()
+        and len(detail.ai_assess_label.text()) > 10), detail.ai_assess_label.text())
+    check("AI评估结果显示在详情页", detail.ai_assess_panel.isVisible())
     check("卖家看到状态按钮", detail.status_btn.isVisible() and detail.status_btn.text() == "标记已预订")
     detail.change_status()
     check("状态流转为已预订", wait_until(lambda: (detail.product or {}).get("status") == "reserved", 8))

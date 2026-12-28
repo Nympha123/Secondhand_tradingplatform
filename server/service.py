@@ -114,6 +114,8 @@ class Service:
             "stats.sentiment": self.sentiment_stats,
             "search.semantic": self.semantic_search,
             "ai.describe": self.ai_describe,
+            "ai.fill": self.ai_fill_product,
+            "ai.assess": self.ai_assess_product,
             "ai.chat": self.ai_chat,
             "ai.sentiment": self.ai_sentiment,
             "ai.estimate": self.ai_estimate,
@@ -816,6 +818,33 @@ class Service:
             title, str(d.get("category", "其他")), str(d.get("condition", "九成新")),
             d.get("price", 0))
         return {"description": text, "source": source}
+
+    def ai_fill_product(self, ctx, d):
+        """AI 填写发布表单：根据名称/分类/成色一次补全价格、标签和介绍。"""
+        self._require(ctx)
+        title = str(d.get("title", "")).strip()
+        if not title:
+            raise ApiError("BAD_REQUEST", "请先填写商品名称")
+        category = str(d.get("category", "其他")).strip() or "其他"
+        condition = str(d.get("condition", "九成新")).strip() or "九成新"
+        data, source = self.ai.suggest_listing(title, category, condition)
+        return {"price": data["price"], "tags": data["tags"],
+                "description": data["description"], "source": source}
+
+    def ai_assess_product(self, ctx, d):
+        """商品详情 AI 评估：读取商品图片与卖家介绍，生成一段总结。"""
+        pid = int(d.get("product_id", 0) or 0)
+        row = self.db.query_one(PRODUCT_SQL + " WHERE p.id = ?", (pid,))
+        if not row:
+            raise ApiError("NOT_FOUND", "商品不存在或已下架")
+        image = self.db.query_one(
+            "SELECT data, mime FROM product_images WHERE product_id = ?", (pid,))
+        summary, source, saw_image, note = self.ai.assess_product(
+            row["title"], row["category"], row["condition"], row["price"],
+            row["description"] or "",
+            image["data"] if image else "", image["mime"] if image else "image/jpeg")
+        return {"summary": summary, "source": source, "saw_image": bool(saw_image),
+                "note": note}
 
     def ai_chat(self, ctx, d):
         self._require(ctx)

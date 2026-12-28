@@ -235,6 +235,14 @@ def run_checks(db):
     sem_ai = admin.call("search.semantic", query="耳机")
     check("开启真实AI后语义搜索可正常重排",
           sem_ai.get("source") == "ai" and len(sem_ai.get("items") or []) > 0, sem_ai)
+    filled = admin.call("ai.fill", title="九成新机械键盘", category="数码电子", condition="九成新")
+    check("AI 填写一次返回价格/标签/介绍",
+          filled.get("source") == "ai" and int(filled.get("price") or 0) > 0
+          and bool(filled.get("tags")) and len(filled.get("description") or "") > 10, filled)
+    assessed = admin.call("ai.assess", product_id=2)
+    check("AI 识图评估返回总结",
+          assessed.get("source") == "ai" and assessed.get("saw_image") is True
+          and len(assessed.get("summary") or "") > 5, assessed)
     seen_before = len(SEEN)
     ctx = admin.call("ai.chat", question="那可以当面交易吗？", history=[
         {"role": "user", "content": "这个价格能便宜吗？"},

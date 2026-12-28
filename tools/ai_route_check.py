@@ -28,12 +28,20 @@ class MockModel(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(length).decode("utf-8"))
         SEEN.append({"path": self.path, "auth": self.headers.get("Authorization"), "body": body})
         prompt = body["messages"][-1]["content"]
+        if isinstance(prompt, list):
+            # OpenAI 兼容的多模态 content 数组：取文本片段（图片片段省略，不打印 base64）
+            prompt = " ".join(str(part.get("text", "")) for part in prompt
+                              if isinstance(part, dict) and part.get("type") == "text")
         system = body["messages"][0]["content"] if body["messages"] else ""
         both = system + "\n" + prompt
         if "情感分类器" in both:
             content = '{"label":"正面","score":0.86}'
         elif "检索排序器" in both:
             content = "[1, 2]"
+        elif "发布助手" in both:
+            content = '{"price": 88, "tags": "闲置,校园,九成新", "description": "这是 mock 模型补全的商品介绍：成色较新，功能正常，配件齐全，适合校内当面交易，验货后付款。"}'
+        elif "评估助手" in both or "识图" in both:
+            content = '{"summary": "这是 mock 模型识图评估的总结：商品成色较好，配件齐全，适合当面验货后交易。"}'
         elif "客服" in both:
             content = "这是 mock 模型返回的客服答复：校内当面交易，验货后付款。"
         else:

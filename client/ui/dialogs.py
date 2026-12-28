@@ -1,7 +1,7 @@
 """发布商品、商品详情、小易 AI 客服等对话框。"""
 import base64
 
-from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import (QButtonGroup, QDialog, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout,
                              QHBoxLayout, QLabel, QLineEdit, QPushButton, QRadioButton, QScrollArea,
@@ -41,11 +41,22 @@ class PublishPage(QWidget):
         self.image_b64 = ""
         self.thumb_b64 = ""
         self._estimate = None
+        self._build_ui()
+
+    def _build_ui(self):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(8)
         top = QHBoxLayout()
-        self.back_btn = QPushButton("← 返回")
-        self.back_btn.setProperty("role", "link")
+        self.back_btn = QPushButton()
+        self.back_btn.setObjectName("BackIcon")
+        self.back_btn.setProperty("role", "ghost")
+        self.back_btn.setFixedSize(34, 34)
+        self.back_btn.setIcon(QIcon(symbol("返回", 21)))
+        self.back_btn.setIconSize(QSize(21, 21))
+        self.back_btn.setToolTip("返回")
+        self.back_btn.setAccessibleName("返回")
+        self.back_btn.setStyleSheet("padding:0px;")
         self.back_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.back_btn.clicked.connect(self.cancel_requested.emit)
         top.addWidget(self.back_btn)
@@ -53,12 +64,15 @@ class PublishPage(QWidget):
         outer.addLayout(top)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
         form_body = QWidget()
+        form_body.setMaximumWidth(860)
         scroll.setWidget(form_body)
+        scroll.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
         outer.addWidget(scroll, 1)
         root = QVBoxLayout(form_body)
-        root.setContentsMargins(24, 20, 24, 18)
-        root.setSpacing(12)
+        root.setContentsMargins(24, 16, 24, 18)
+        root.setSpacing(10)
 
         title = QLabel("发布二手商品")
         title.setObjectName("H1")
@@ -66,44 +80,69 @@ class PublishPage(QWidget):
         sub = QLabel("填写基本信息即可上架，描述不会写可以让 AI 代劳")
         sub.setObjectName("Muted")
         root.addWidget(sub)
+        root.addSpacing(4)
 
-        form = QGridLayout()
-        form.setHorizontalSpacing(12)
-        form.setVerticalSpacing(8)
-
+        # 登录页式单列纵向布局：名称 → 分类/成色 → 价格 → 标签 → 介绍 → 图片
         self.title_input = QLineEdit()
         self.title_input.setPlaceholderText("例如：《信号与系统》第三版 郑君里")
         self.title_input.setMaxLength(40)
-        form.addWidget(self._label("商品名称"), 0, 0)
-        form.addWidget(self.title_input, 1, 0, 1, 3)
+        self.title_input.setMinimumHeight(42)
+        root.addWidget(self._label("商品名称"))
+        root.addWidget(self.title_input)
 
+        class_row = QHBoxLayout()
+        class_row.setSpacing(12)
+        category_col = QVBoxLayout()
+        category_col.setSpacing(4)
+        category_col.addWidget(self._label("分类"))
         self.category_box = Combo()
         self.category_box.addItems(self.categories)
+        self.category_box.setMinimumHeight(42)
+        category_col.addWidget(self.category_box)
+        condition_col = QVBoxLayout()
+        condition_col.setSpacing(4)
+        condition_col.addWidget(self._label("成色"))
         self.condition_box = Combo()
         self.condition_box.addItems(self.conditions)
         self.condition_box.setCurrentText("九成新")
+        self.condition_box.setMinimumHeight(42)
+        condition_col.addWidget(self.condition_box)
+        class_row.addLayout(category_col, 3)
+        class_row.addLayout(condition_col, 2)
+        root.addLayout(class_row)
+
+        price_head = QHBoxLayout()
+        price_head.setSpacing(6)
+        price_head.addWidget(self._label("价格"))
+        price_head.addStretch(1)
+        self.trend_btn = QPushButton("价格走势")
+        self.trend_btn.setProperty("role", "link")
+        self.trend_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.trend_btn.clicked.connect(self.show_trend)
+        price_head.addWidget(self.trend_btn)
+        root.addLayout(price_head)
         self.price_box = QDoubleSpinBox()
         self.price_box.setRange(0.0, 100000.0)
         self.price_box.setDecimals(0)
         self.price_box.setSingleStep(5)
         self.price_box.setPrefix("¥ ")
-        form.addWidget(self._label("分类"), 2, 0)
-        form.addWidget(self._label("成色"), 2, 1)
-        form.addWidget(self._label("价格"), 2, 2)
-        form.addWidget(self.category_box, 3, 0)
-        form.addWidget(self.condition_box, 3, 1)
-        form.addWidget(self.price_box, 3, 2)
+        self.price_box.setMinimumHeight(42)
+        root.addWidget(self.price_box)
 
         self.tags_input = QLineEdit()
         self.tags_input.setPlaceholderText("标签，用逗号分隔，例如：考研,教材（选填）")
-        form.addWidget(self._label("标签"), 4, 0)
-        form.addWidget(self.tags_input, 5, 0, 1, 3)
-        form.setColumnStretch(0, 2)
-        form.setColumnStretch(1, 2)
-        form.setColumnStretch(2, 1)
-        root.addLayout(form)
+        self.tags_input.setMinimumHeight(42)
+        root.addWidget(self._label("标签"))
+        root.addWidget(self.tags_input)
 
-        # ---- 图片 + AI 估价 ----
+        root.addWidget(self._label("商品介绍"))
+        self.desc_input = QTextEdit()
+        self.desc_input.setPlaceholderText("介绍成色、使用时长、配件、交易方式……")
+        self.desc_input.setMinimumHeight(130)
+        self.desc_input.setMaximumHeight(180)
+        root.addWidget(self.desc_input)
+
+        root.addWidget(self._label("商品图片（选填）"))
         img_row = QHBoxLayout()
         img_row.setSpacing(10)
         self.img_preview = QLabel("暂无图片")
@@ -128,50 +167,29 @@ class PublishPage(QWidget):
         img_btns.addWidget(self.remove_img_btn)
         img_btns.addStretch(1)
         img_col.addLayout(img_btns)
-        self.estimate_btn = QPushButton("AI 估价")
-        self.estimate_btn.setProperty("role", "ghost")
-        self.estimate_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.estimate_btn.clicked.connect(self.estimate_price)
-        img_col.addWidget(self.estimate_btn)
+        img_col.addStretch(1)
         img_row.addLayout(img_col, 1)
         root.addLayout(img_row)
-        est_row = QHBoxLayout()
-        est_row.setSpacing(6)
-        self.estimate_label = QLabel("图片可选；填写名称/成色后可用 AI 给一个参考价")
-        self.estimate_label.setWordWrap(True)
-        self.estimate_label.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
-        est_row.addWidget(self.estimate_label, 1)
-        self.trend_btn = QPushButton("价格走势")
-        self.trend_btn.setProperty("role", "ghost")
-        self.trend_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.trend_btn.clicked.connect(self.show_trend)
-        est_row.addWidget(self.trend_btn)
-        self.apply_price_btn = QPushButton("采用建议价")
-        self.apply_price_btn.setProperty("role", "link")
-        self.apply_price_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+
+        # 旧版分散的 AI 按钮保留兼容方法，但新版面只露出统一的「AI 填写」
+        self._legacy_ai = QWidget(self)
+        self._legacy_ai.hide()
+        self.estimate_btn = QPushButton("AI 估价", self._legacy_ai)
+        self.estimate_btn.setProperty("role", "ghost")
+        self.estimate_btn.clicked.connect(self.estimate_price)
+        self.apply_price_btn = QPushButton("采用建议价", self._legacy_ai)
         self.apply_price_btn.clicked.connect(self.apply_estimated_price)
         self.apply_price_btn.hide()
-        est_row.addWidget(self.apply_price_btn)
-        root.addLayout(est_row)
-
-        desc_head = QHBoxLayout()
-        desc_head.addWidget(self._label("商品描述"))
-        desc_head.addStretch(1)
-        self.ai_hint = QLabel("")
-        self.ai_hint.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
-        desc_head.addWidget(self.ai_hint)
-        self.ai_btn = QPushButton("AI 生成描述")
-        self.ai_btn.setProperty("role", "ghost")
-        self.ai_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.ai_btn = QPushButton("AI 生成描述", self._legacy_ai)
         self.ai_btn.clicked.connect(self.generate_description)
-        desc_head.addWidget(self.ai_btn)
-        root.addLayout(desc_head)
+        self.ai_hint = QLabel("", self._legacy_ai)
+        self.estimate_label = QLabel("图片可选；填写名称/成色后可用 AI 给一个参考价", self._legacy_ai)
+        self.estimate_label.setWordWrap(True)
 
-        self.desc_input = QTextEdit()
-        self.desc_input.setPlaceholderText("介绍成色、使用时长、配件、交易方式……")
-        self.desc_input.setMinimumHeight(92)
-        self.desc_input.setMaximumHeight(150)
-        root.addWidget(self.desc_input)
+        self.ai_fill_hint = QLabel("点击右下角 AI 填写，可自动补全价格、标签和介绍。")
+        self.ai_fill_hint.setWordWrap(True)
+        self.ai_fill_hint.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
+        root.addWidget(self.ai_fill_hint)
 
         self.error = QLabel("")
         self.error.setStyleSheet("color:#AA2630; font-size:10pt;")
@@ -180,7 +198,17 @@ class PublishPage(QWidget):
         root.addStretch(1)
 
         buttons = QHBoxLayout()
+        buttons.setSpacing(8)
         buttons.addStretch(1)
+        self.ai_fill_btn = QPushButton("AI 填写")
+        self.ai_fill_btn.setProperty("role", "ghost")
+        self.ai_fill_btn.setIcon(QIcon(symbol("ai", 17)))
+        self.ai_fill_btn.setIconSize(QSize(17, 17))
+        self.ai_fill_btn.setMinimumHeight(38)
+        self.ai_fill_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.ai_fill_btn.setToolTip("根据商品名称、分类和成色自动补全价格、标签和介绍")
+        self.ai_fill_btn.clicked.connect(self.fill_with_ai)
+        buttons.addWidget(self.ai_fill_btn)
         cancel = QPushButton("取消")
         cancel.clicked.connect(self._cancel)
         self.submit = ActionButton("发布")
@@ -189,7 +217,6 @@ class PublishPage(QWidget):
         self.submit.clicked.connect(self.do_publish)
         buttons.addWidget(cancel)
         buttons.addWidget(self.submit)
-        buttons.setContentsMargins(24, 0, 24, 18)
         outer.addLayout(buttons)
 
     @staticmethod
@@ -335,6 +362,45 @@ class PublishPage(QWidget):
         self.ai_btn.setText("AI 生成描述")
         self.ai_hint.setText(message)
 
+    # ------------------------------------------------------------ 一键 AI 填写
+    def fill_with_ai(self):
+        title = self.title_input.text().strip()
+        if not title:
+            self.error.setText("请先填写商品名称，AI 才能填写")
+            return
+        self.error.clear()
+        self.ai_fill_btn.setEnabled(False)
+        self.ai_fill_btn.setText("AI 填写中…")
+        self.ai_fill_hint.setText("AI 正在根据商品名称、分类和成色补全价格、标签和介绍…")
+        payload = {
+            "title": title,
+            "category": self.category_box.currentText(),
+            "condition": self.condition_box.currentText(),
+        }
+        self.tasks.run(lambda: self.client.call("ai.fill", **payload),
+                       self._on_filled, self._on_fill_error)
+
+    def _on_filled(self, data):
+        self.ai_fill_btn.setEnabled(True)
+        self.ai_fill_btn.setText("AI 填写")
+        try:
+            price = float(data.get("price") or 0)
+        except (TypeError, ValueError):
+            price = 0
+        if price > 0:
+            self.price_box.setValue(min(100000.0, price))
+        self.tags_input.setText(str(data.get("tags") or ""))
+        self.desc_input.setPlainText(str(data.get("description") or ""))
+        if data.get("source") == "ai":
+            self.ai_fill_hint.setText("AI 已填写价格、标签和介绍，请核对后发布。")
+        else:
+            self.ai_fill_hint.setText("已用本地参考补全价格、标签和介绍（AI 未启用或暂不可用），请核对后发布。")
+
+    def _on_fill_error(self, code, message):
+        self.ai_fill_btn.setEnabled(True)
+        self.ai_fill_btn.setText("AI 填写")
+        self.ai_fill_hint.setText(message or "AI 填写失败，请稍后重试")
+
     def do_publish(self):
         title = self.title_input.text().strip()
         if len(title) < 2:
@@ -421,6 +487,9 @@ class PublishPage(QWidget):
         self.estimate_btn.setText("AI 估价")
         self.trend_btn.setEnabled(True)
         self.trend_btn.setText("价格走势")
+        self.ai_fill_btn.setEnabled(True)
+        self.ai_fill_btn.setText("AI 填写")
+        self.ai_fill_hint.setText("点击右下角 AI 填写，可自动补全价格、标签和介绍。")
         self.submit.setEnabled(True)
         self.submit.setText("发布")
         self.error.clear()
@@ -462,8 +531,15 @@ class DetailPage(QWidget):
         root.setSpacing(10)
 
         top = QHBoxLayout()
-        self.back_btn = QPushButton("← 返回")
-        self.back_btn.setProperty("role", "link")
+        self.back_btn = QPushButton()
+        self.back_btn.setObjectName("BackIcon")
+        self.back_btn.setProperty("role", "ghost")
+        self.back_btn.setFixedSize(34, 34)
+        self.back_btn.setIcon(QIcon(symbol("返回", 21)))
+        self.back_btn.setIconSize(QSize(21, 21))
+        self.back_btn.setToolTip("返回")
+        self.back_btn.setAccessibleName("返回")
+        self.back_btn.setStyleSheet("padding:0px;")
         self.back_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.back_btn.clicked.connect(self.back_requested.emit)
         top.addWidget(self.back_btn)
@@ -562,6 +638,12 @@ class DetailPage(QWidget):
         self.buy_btn.clicked.connect(self.buy_now)
         self.buy_btn.hide()
         actions.addWidget(self.buy_btn)
+        self.ai_assess_btn = QPushButton("AI评估")
+        self.ai_assess_btn.setProperty("role", "ghost")
+        self.ai_assess_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.ai_assess_btn.setToolTip("AI 识图并结合商品介绍生成总结")
+        self.ai_assess_btn.clicked.connect(self.assess_product)
+        actions.addWidget(self.ai_assess_btn)
         self.fav_btn = QPushButton("收藏")
         self.fav_btn.setProperty("role", "ghost")
         self.fav_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -580,6 +662,28 @@ class DetailPage(QWidget):
         self.delete_btn.hide()
         actions.addWidget(self.delete_btn)
         right.addLayout(actions)
+
+        self.ai_assess_panel = QFrame()
+        self.ai_assess_panel.setObjectName("AIReview")
+        self.ai_assess_panel.setStyleSheet(
+            "#AIReview {background:#F4F7F2;border:1px solid #DCE4D9;border-radius:4px;}")
+        review_layout = QVBoxLayout(self.ai_assess_panel)
+        review_layout.setContentsMargins(12, 10, 12, 10)
+        review_layout.setSpacing(4)
+        self.ai_assess_title = QLabel("AI 评估")
+        self.ai_assess_title.setStyleSheet("font-weight:700;font-size:10.5pt;")
+        review_layout.addWidget(self.ai_assess_title)
+        self.ai_assess_label = QLabel("")
+        self.ai_assess_label.setWordWrap(True)
+        self.ai_assess_label.setStyleSheet("font-size:10.5pt;")
+        self.ai_assess_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        review_layout.addWidget(self.ai_assess_label)
+        self.ai_assess_note = QLabel("")
+        self.ai_assess_note.setWordWrap(True)
+        self.ai_assess_note.setStyleSheet(f"color:{MUTED};font-size:9.5pt;")
+        review_layout.addWidget(self.ai_assess_note)
+        self.ai_assess_panel.hide()
+        right.addWidget(self.ai_assess_panel)
         body.addLayout(right, 1)
         croot.addLayout(body)
 
@@ -638,6 +742,12 @@ class DetailPage(QWidget):
     def _on_loaded(self, data):
         product = data.get("product") or {}
         self.product = product
+        self.ai_assess_btn.setEnabled(True)
+        self.ai_assess_btn.setText("AI评估")
+        self.ai_assess_panel.hide()
+        self.ai_assess_title.setText("AI 评估")
+        self.ai_assess_label.setText("")
+        self.ai_assess_note.setText("")
         layout = self.cover_holder.layout()
         if layout is not None:
             layout.removeWidget(self.mark)
@@ -699,6 +809,48 @@ class DetailPage(QWidget):
     def _on_error(self, code, message):
         self.title_label.setText("加载失败")
         self.desc_label.setText(message)
+
+    def assess_product(self):
+        if not self.product:
+            return
+        self.ai_assess_btn.setEnabled(False)
+        self.ai_assess_btn.setText("AI评估中…")
+        self.ai_assess_title.setText("AI 评估")
+        self.ai_assess_label.setText("正在识别商品图片，并结合卖家介绍生成总结…")
+        self.ai_assess_note.setText("")
+        self.ai_assess_panel.show()
+        self.tasks.run(
+            lambda: self.client.call("ai.assess", product_id=self.product_id),
+            self._on_assessed, self._on_assess_error)
+
+    def _on_assessed(self, data):
+        self.ai_assess_btn.setEnabled(True)
+        self.ai_assess_btn.setText("AI评估")
+        summary = str(data.get("summary") or "").strip()
+        source = str(data.get("source") or "local")
+        saw_image = bool(data.get("saw_image"))
+        if saw_image and source == "ai":
+            self.ai_assess_title.setText("AI 评估 · 已识图")
+        elif source == "ai":
+            self.ai_assess_title.setText("AI 评估")
+        else:
+            self.ai_assess_title.setText("AI 评估 · 参考")
+        self.ai_assess_label.setText(summary or "AI 暂时没有返回内容，请稍后重试")
+        note = str(data.get("note") or "")
+        if not note and source != "ai":
+            note = "当前未启用 AI，已根据文字信息生成参考总结。"
+        self.ai_assess_note.setText(note)
+        self.ai_assess_note.setVisible(bool(note))
+        self.ai_assess_panel.show()
+
+    def _on_assess_error(self, code, message):
+        self.ai_assess_btn.setEnabled(True)
+        self.ai_assess_btn.setText("AI评估")
+        self.ai_assess_title.setText("AI 评估")
+        self.ai_assess_label.setText("评估失败，请稍后重试")
+        self.ai_assess_note.setText(str(message or ""))
+        self.ai_assess_note.setVisible(bool(message))
+        self.ai_assess_panel.show()
 
     # ------------------------------------------------------------------ 留言
     def load_messages(self):
