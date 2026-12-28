@@ -1,18 +1,20 @@
 """主窗口内的页面：首页、收藏、我的发布、个人中心、设置。"""
 import base64
 
-from PyQt6.QtCore import Qt, QSize, QPoint, QRectF, QBuffer, QByteArray, QIODevice, pyqtSignal
-from PyQt6.QtGui import QIcon, QPainter, QPainterPath, QPixmap
-from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QFileDialog, QFrame, QGridLayout,
+from PyQt6.QtCore import Qt, QSize, QPoint, QRectF, QBuffer, QByteArray, QIODevice, QUrl, pyqtSignal
+from PyQt6.QtGui import QDesktopServices, QIcon, QPainter, QPainterPath, QPixmap
+from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QDialog, QFileDialog, QFrame, QGridLayout,
                              QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
                              QScrollArea, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
+from client.ui import theme
 from client.ui.tasks import TaskRunner
 from client.ui.theme import ACCENT, DANGER, MUTED, SUCCESS
 from client.ui.visual import (ActionButton, DotField, SectionTitle, FavoriteOrbit,
                                 MyProductsOrbit, MessagesOrbit, SearchOrbit, TradesOrbit, symbol)
 from client.ui.widgets import (Combo, EmptyState, ProductGrid, crop_cover, decode_pixmap,
                                fmt_price, hdivider, short_time)
+from config import DATA_DIR, load_config, save_config
 
 
 class _AvatarLabel(QLabel):
@@ -587,7 +589,7 @@ class ProfilePage(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(14)
-        title = SectionTitle("个人中心")
+        title = SectionTitle("账号与隐私")
         root.addWidget(title)
 
         card = QFrame()
@@ -1184,8 +1186,8 @@ class TradesPage(QWidget):
             done, fail)
 
 
-class SettingsPage(QWidget):
-    """AI 运行期配置：服务商、接口地址、模型、Key，保存后服务端立即热加载。"""
+class AISettingsPage(QWidget):
+    """AI 管理（仅管理员可见）：服务商、接口地址、模型、Key，保存后服务端立即热加载。"""
 
     changed = pyqtSignal()
 
@@ -1206,7 +1208,7 @@ class SettingsPage(QWidget):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(14)
 
-        title = SectionTitle("设置")
+        title = SectionTitle("AI 管理")
         root.addWidget(title)
 
         card = QFrame()
@@ -1503,3 +1505,226 @@ class SettingsPage(QWidget):
     def _set_busy(self, busy: bool):
         self.save_btn.setEnabled(not busy and self._admin)
         self.save_btn.setText("保存中…" if busy else "保存设置")
+
+
+class SettingsPage(QWidget):
+    """设置：客户端调整（显示/主题/存储）+ 账号与隐私（原个人中心）。"""
+
+    display_mode_changed = pyqtSignal(str)
+    theme_changed = pyqtSignal(str)
+
+    def __init__(self, client, profile=None, parent=None):
+        super().__init__(parent)
+        self.client = client
+        self.tasks = TaskRunner(self)
+        self.profile = profile or ProfilePage(client)
+        self._display_mode = "window"
+        self._theme_mode = "day"
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(14)
+        root.addWidget(SectionTitle("设置"))
+
+        tabs = QHBoxLayout()
+        tabs.setSpacing(8)
+        self.tab_group = QButtonGroup(self)
+        self.tab_group.setExclusive(True)
+        self.general_btn = QPushButton("客户端设置")
+        self.account_btn = QPushButton("账号与隐私")
+        for btn in (self.general_btn, self.account_btn):
+            btn.setProperty("role", "tab")
+            btn.setCheckable(True)
+            btn.setFixedHeight(34)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.tab_group.addButton(btn)
+            tabs.addWidget(btn)
+        tabs.addStretch(1)
+        root.addLayout(tabs)
+
+        self.pages = QStackedWidget()
+        self.general_page = self._build_general()
+        self.pages.addWidget(self.general_page)
+        self.pages.addWidget(self.profile)
+        root.addWidget(self.pages, 1)
+
+        self.general_btn.setChecked(True)
+        self.general_btn.clicked.connect(lambda: self.show_section("general"))
+        self.account_btn.clicked.connect(lambda: self.show_section("account"))
+        self._load_preferences()
+
+    def _build_general(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(14)
+
+        display_card = QFrame()
+        display_card.setObjectName("Panel")
+        d_layout = QVBoxLayout(display_card)
+        d_layout.setContentsMargins(24, 18, 24, 18)
+        d_layout.setSpacing(12)
+        d_title = QLabel("客户端显示")
+        d_title.setObjectName("H2")
+        d_layout.addWidget(d_title)
+
+        display_group = QButtonGroup(self)
+        display_group.setExclusive(True)
+        self.display_group = display_group
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        label = QLabel("窗口尺寸")
+        label.setStyleSheet(f"color:{MUTED};font-size:10pt;")
+        label.setFixedWidth(78)
+        row.addWidget(label)
+        self.window_btn = QPushButton("窗口")
+        self.fullscreen_btn = QPushButton("全屏")
+        for btn, mode in ((self.window_btn, "window"), (self.fullscreen_btn, "fullscreen")):
+            btn.setProperty("role", "chip")
+            btn.setCheckable(True)
+            btn.setMinimumWidth(86)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(lambda _checked=False, m=mode: self._choose_display(m))
+            display_group.addButton(btn)
+            row.addWidget(btn)
+        row.addStretch(1)
+        d_layout.addLayout(row)
+
+        theme_group = QButtonGroup(self)
+        theme_group.setExclusive(True)
+        self.theme_group = theme_group
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        label = QLabel("显示主题")
+        label.setStyleSheet(f"color:{MUTED};font-size:10pt;")
+        label.setFixedWidth(78)
+        row.addWidget(label)
+        self.day_btn = QPushButton("日间")
+        self.night_btn = QPushButton("夜间")
+        for btn, mode in ((self.day_btn, "day"), (self.night_btn, "night")):
+            btn.setProperty("role", "chip")
+            btn.setCheckable(True)
+            btn.setMinimumWidth(86)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(lambda _checked=False, m=mode: self._choose_theme(m))
+            theme_group.addButton(btn)
+            row.addWidget(btn)
+        row.addStretch(1)
+        d_layout.addLayout(row)
+
+        hint = QLabel("全屏后可切回窗口；主题与窗口模式会保存到本机配置。")
+        hint.setWordWrap(True)
+        hint.setStyleSheet(f"color:{MUTED};font-size:10pt;")
+        d_layout.addWidget(hint)
+        layout.addWidget(display_card)
+
+        storage_card = QFrame()
+        storage_card.setObjectName("Panel")
+        s_layout = QVBoxLayout(storage_card)
+        s_layout.setContentsMargins(24, 18, 24, 18)
+        s_layout.setSpacing(10)
+        s_title = QLabel("软件存储地址")
+        s_title.setObjectName("H2")
+        s_layout.addWidget(s_title)
+        self.storage_label = QLabel(str(DATA_DIR))
+        self.storage_label.setWordWrap(True)
+        self.storage_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.storage_label.setStyleSheet(f"color:{MUTED};font-size:10pt;")
+        s_layout.addWidget(self.storage_label)
+        self.storage_hint = QLabel("当前客户端数据目录（近期浏览记录、本机配置等）。")
+        self.storage_hint.setWordWrap(True)
+        self.storage_hint.setStyleSheet(f"color:{MUTED};font-size:10pt;")
+        s_layout.addWidget(self.storage_hint)
+        storage_buttons = QHBoxLayout()
+        storage_buttons.setSpacing(8)
+        self.open_storage_btn = QPushButton("打开存储目录")
+        self.open_storage_btn.setProperty("role", "ghost")
+        self.open_storage_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.open_storage_btn.clicked.connect(self._open_storage_dir)
+        storage_buttons.addWidget(self.open_storage_btn)
+        self.copy_storage_btn = QPushButton("复制路径")
+        self.copy_storage_btn.setProperty("role", "ghost")
+        self.copy_storage_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.copy_storage_btn.clicked.connect(self._copy_storage_path)
+        storage_buttons.addWidget(self.copy_storage_btn)
+        storage_buttons.addStretch(1)
+        s_layout.addLayout(storage_buttons)
+        layout.addWidget(storage_card)
+
+        about_card = QFrame()
+        about_card.setObjectName("Panel")
+        a_layout = QVBoxLayout(about_card)
+        a_layout.setContentsMargins(24, 16, 24, 16)
+        a_layout.setSpacing(6)
+        about_title = QLabel("关于客户端")
+        about_title.setObjectName("H2")
+        a_layout.addWidget(about_title)
+        self.about_label = QLabel("")
+        self.about_label.setStyleSheet(f"color:{MUTED};font-size:10pt;")
+        self.about_label.setWordWrap(True)
+        a_layout.addWidget(self.about_label)
+        layout.addWidget(about_card)
+        layout.addStretch(1)
+        return page
+
+    def _load_preferences(self):
+        prefs = load_config().get("client") or {}
+        mode = str(prefs.get("display_mode") or "window")
+        theme_mode = str(prefs.get("theme") or "day")
+        self._display_mode = mode if mode in ("window", "fullscreen") else "window"
+        self._theme_mode = theme_mode if theme_mode in ("day", "night") else "day"
+        self.window_btn.setChecked(self._display_mode == "window")
+        self.fullscreen_btn.setChecked(self._display_mode == "fullscreen")
+        self.day_btn.setChecked(self._theme_mode == "day")
+        self.night_btn.setChecked(self._theme_mode == "night")
+        self.storage_label.setText(str(DATA_DIR))
+        try:
+            from version import APP_VERSION
+            version = APP_VERSION
+        except Exception:  # noqa: BLE001
+            version = ""
+        self.about_label.setText(
+            f"校园易物客户端 v{version}　·　服务器 {self.client.host}:{self.client.port}")
+
+    def _choose_display(self, mode):
+        if mode not in ("window", "fullscreen"):
+            return
+        self._display_mode = mode
+        cfg = load_config()
+        cfg.setdefault("client", {})["display_mode"] = mode
+        save_config(cfg)
+        self._load_preferences()
+        self.display_mode_changed.emit(mode)
+
+    def _choose_theme(self, mode):
+        if mode not in ("day", "night"):
+            return
+        self._theme_mode = mode
+        cfg = load_config()
+        cfg.setdefault("client", {})["theme"] = mode
+        save_config(cfg)
+        self._load_preferences()
+        app = QApplication.instance()
+        if app is not None:
+            app.setStyleSheet(theme.style_sheet(mode))
+        self.theme_changed.emit(mode)
+
+    def _open_storage_dir(self):
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(DATA_DIR)))
+
+    def _copy_storage_path(self):
+        QApplication.clipboard().setText(str(DATA_DIR))
+        self.storage_hint.setText("已复制存储路径。")
+
+    def show_section(self, key: str):
+        if key == "account":
+            self.pages.setCurrentIndex(1)
+            self.account_btn.setChecked(True)
+            self.general_btn.setChecked(False)
+        else:
+            self.pages.setCurrentIndex(0)
+            self.general_btn.setChecked(True)
+            self.account_btn.setChecked(False)
+
+    def reload(self):
+        self._load_preferences()

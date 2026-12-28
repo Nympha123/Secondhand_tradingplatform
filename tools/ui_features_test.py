@@ -86,10 +86,15 @@ def main():
     win.show()
     check("首页加载本人以外的 8 件", wait_until(lambda: len(win.home.result.grid._products) == 8))
     check("导航新增我的消息", win.nav_buttons[3].text().strip() == "我的消息")
-    check("侧边栏 8 个导航含小易和交易历史", len(win.nav_buttons) == 8
+    check("侧边栏 9 个导航含小易/交易历史/管理员AI管理", len(win.nav_buttons) == 9
           and win.nav_buttons[6].text().strip() == "小易"
-          and win.nav_buttons[7].text().strip() == "交易历史")
+          and win.nav_buttons[7].text().strip() == "交易历史"
+          and win.nav_buttons[8].text().strip() == "AI 管理"
+          and win.is_admin is True)
     check("交易历史是独立页面", hasattr(win, "trades") and win.trades is win.pages[7])
+    check("个人中心不再占侧栏，嵌入设置账号与隐私",
+          win.nav_buttons[4] is None and win.settings.profile is win.profile
+          and win.pages[6] is win.assistant and win.pages[9] is win.detail)
     check("小易是独立页面且无悬浮窗",
           hasattr(win, "assistant") and win.assistant is win.pages[6]
           and not hasattr(win, "assistant_fab")

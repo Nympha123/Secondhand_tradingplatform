@@ -83,6 +83,23 @@ for _key, _color in {"text": TEXT, "bg": BG, "card": CARD, "line": LINE, "muted"
     QSS = QSS.replace("@" + _key, _color)
 
 
+def style_sheet(mode: str = "day") -> str:
+    """日间浅色 / 夜间低亮护眼主题（保持深色文字可读）。"""
+    if str(mode or "day").strip().lower() != "night":
+        return QSS
+    night = QSS
+    for old, new in (
+        (BG, "#B2BDB5"),
+        (CARD, "#D0D8D1"),
+        (LINE, "#93A59A"),
+        (MUTED, "#344139"),
+        (ACCENT_SOFT, "#C0CCC3"),
+    ):
+        night = night.replace(old, new)
+    night = night.replace("background:white", "background:#E3E9E4")
+    return night
+
+
 def repolish(widget: QWidget):
     widget.style().unpolish(widget)
     widget.style().polish(widget)

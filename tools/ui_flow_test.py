@@ -23,8 +23,8 @@ from client.net import Client  # noqa: E402
 from client.ui import theme  # noqa: E402
 from client.ui.dialogs import AssistantDialog, DetailDialog, PublishDialog  # noqa: E402
 from client.ui.login import LoginWindow  # noqa: E402
-from client.ui.pages import SettingsPage  # noqa: E402
-from client.ui.main_window import MainWindow  # noqa: E402
+from client.ui.pages import AISettingsPage  # noqa: E402
+from client.ui.main_window import MainWindow, PAGE_AI_ADMIN  # noqa: E402
 from config import load_config  # noqa: E402
 from server.ai import AIClient  # noqa: E402
 from server.db import Database  # noqa: E402
@@ -178,17 +178,55 @@ def main():
         [b.text() for b in assistant._suggestion_buttons])
     assistant.close()
 
-    print("\n[8] 设置页")
+    print("\n[8] 设置页 / 账号与隐私 / 管理员AI管理")
     win.switch_page(5)
-    check("设置页加载出接口地址", wait_until(app, lambda: win.settings.base_edit.text() != ""))
-    check("普通用户看到只读提示", "普通用户" in win.settings.role_label.text())
-    check("普通用户保存按钮被禁用", not win.settings.save_btn.isEnabled())
+    app.processEvents()
+    check("设置页默认是客户端设置，不再直接显示AI接口",
+          win.stack.currentIndex() == 5 and hasattr(win.settings, "window_btn")
+          and not hasattr(win.settings, "base_edit"))
+    check("普通用户侧栏不显示AI管理",
+          win.is_admin is False and win.ai_nav_btn is None
+          and win.nav_buttons[PAGE_AI_ADMIN] is None)
+    before_admin = win.stack.currentIndex()
+    win.switch_page(PAGE_AI_ADMIN)
+    check("普通用户不能进入AI管理页", win.stack.currentIndex() == before_admin)
+    check("设置页提供存储地址/窗口全屏/日夜间选项",
+          bool(win.settings.storage_label.text().strip())
+          and hasattr(win.settings, "fullscreen_btn")
+          and hasattr(win.settings, "window_btn")
+          and hasattr(win.settings, "night_btn")
+          and hasattr(win.settings, "day_btn"))
+    win.settings.fullscreen_btn.click()
+    app.processEvents()
+    check("点击全屏切换到全屏", win.isFullScreen())
+    win.settings.window_btn.click()
+    app.processEvents()
+    check("点击窗口切回窗口", not win.isFullScreen())
+    win.settings.night_btn.click()
+    app.processEvents()
+    check("夜间主题保存并应用",
+          (load_config().get("client") or {}).get("theme") == "night"
+          and app.styleSheet() == theme.style_sheet("night"))
+    win.settings.day_btn.click()
+    app.processEvents()
+    check("切回日间主题", (load_config().get("client") or {}).get("theme") == "day")
+    win.settings.account_btn.click()
+    app.processEvents()
+    check("账号与隐私已嵌入设置页", win.profile.isVisible()
+          and win.settings.pages.currentIndex() == 1)
 
     admin_client = Client("127.0.0.1", PORT, timeout=5)
     admin_client.connect()
     admin_client.token = admin_client.call("auth.login", username="100001", password="123456")["token"]
     admin_client.user = admin_client.call("auth.me")["user"]
-    admin_page = SettingsPage(admin_client)
+    admin_win = MainWindow(admin_client)
+    admin_win.show()
+    check("100001 是管理员且侧栏显示AI管理",
+          admin_client.user.get("is_admin") is True and admin_win.is_admin
+          and admin_win.ai_nav_btn is not None
+          and admin_win.nav_buttons[PAGE_AI_ADMIN].text().strip() == "AI 管理")
+    admin_win.switch_page(PAGE_AI_ADMIN)
+    admin_page = admin_win.ai_manage
     admin_page.reload()
     check("管理员身份被识别", wait_until(app, lambda: "管理员" in admin_page.role_label.text()),
           admin_page.role_label.text())
@@ -202,6 +240,7 @@ def main():
     check("保存后仍是本地兜底（没填 Key）", admin_page.state_chip.text() == "本地兜底",
           admin_page.state_chip.text())
     admin_page.deleteLater()
+    admin_win.close()
     admin_client.close()
 
     win.close()

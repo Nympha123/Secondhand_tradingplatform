@@ -12,21 +12,22 @@ from PyQt6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit,
 from client.browse_history import make_placeholder, record_view
 from client.ui.dialogs import AssistantPage, DetailPage, PublishDialog
 from client.ui.pages import (FavoritesPage, HomePage, MessagesPage, MyProductsPage,
-                             ProfilePage, SettingsPage, TradesPage)
+                             ProfilePage, SettingsPage, TradesPage, AISettingsPage)
 from client.ui.tasks import TaskRunner
 from client.ui.theme import ACCENT, ACCENT_SOFT, MUTED, repolish
 from client.ui.visual import (ActionButton, DotField, symbol,
                                button_icon, brand_mark, PageSignal)
 from client.ui.widgets import Toast, hdivider
 
-NAV_ITEMS = ["首页", "我的收藏", "我的发布", "我的消息", "个人中心", "设置", "小易", "交易历史"]
-NAV_ICON_KEYS = {"小易": "AI 客服"}
+NAV_ITEMS = ["首页", "我的收藏", "我的发布", "我的消息", "个人中心", "设置", "小易", "交易历史", "AI 管理"]
+NAV_ICON_KEYS = {"小易": "AI 客服", "AI 管理": "ai"}
 PAGE_HOME, PAGE_FAVORITES, PAGE_MINE, PAGE_MESSAGES, PAGE_PROFILE, PAGE_SETTINGS, PAGE_ASSISTANT = range(7)
 PAGE_TRADES = 7  # 交易历史（导航项）
-PAGE_DETAIL = 8  # 商品详情独立页面（不在侧栏显示，由商品卡片/小易进入）
+PAGE_AI_ADMIN = 8  # AI 管理（仅管理员可见）
+PAGE_DETAIL = 9  # 商品详情独立页面（不在侧栏显示，由商品卡片/小易进入）
 # 侧栏显示顺序：小易放在首页和我的收藏之间（页面索引保持不变，避免影响既有跳转）
 NAV_ORDER = [PAGE_HOME, PAGE_ASSISTANT, PAGE_FAVORITES, PAGE_MINE, PAGE_MESSAGES,
-             PAGE_TRADES, PAGE_PROFILE, PAGE_SETTINGS]
+             PAGE_TRADES, PAGE_SETTINGS]
 
 
 
@@ -136,6 +137,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.client = client
         self.is_guest = not bool(getattr(client, "token", None))
+        self.is_admin = bool((getattr(client, "user", None) or {}).get("is_admin")) and not self.is_guest
         self.tasks = TaskRunner(self)
         self.meta = {"categories": [], "conditions": [], "ai_ready": False}
         self.pages = []
@@ -279,7 +281,10 @@ class MainWindow(QMainWindow):
         layout.addWidget(hdivider())
         layout.addSpacing(8)
 
-        for index in NAV_ORDER:
+        order = list(NAV_ORDER)
+        if self.is_admin:
+            order.append(PAGE_AI_ADMIN)
+        for index in order:
             label = NAV_ITEMS[index]
             btn = QPushButton(f"    {label}")
             btn.setProperty("role", "nav")
@@ -295,6 +300,7 @@ class MainWindow(QMainWindow):
             if self.is_guest and index != PAGE_HOME:
                 btn.setEnabled(False)
                 btn.setToolTip("游客模式仅支持浏览，登录后可使用该功能")
+        self.ai_nav_btn = self.nav_buttons[PAGE_AI_ADMIN] if self.is_admin else None
 
         layout.addStretch(1)
         layout.addWidget(hdivider())
@@ -321,21 +327,23 @@ class MainWindow(QMainWindow):
         self.my_products = MyProductsPage(self.client)
         self.messages = MessagesPage(self.client)
         self.profile = ProfilePage(self.client)
-        profile_scroll = QScrollArea()
-        profile_scroll.setWidgetResizable(True)
-        profile_scroll.setWidget(self.profile)
-        profile_scroll.setObjectName("ProfileScroll")
-        self.settings = SettingsPage(self.client)
+        # 原个人中心已移入设置 → 账号与隐私（同一个 ProfilePage 实例）
+        self.settings = SettingsPage(self.client, profile=self.profile)
         settings_scroll = QScrollArea()
         settings_scroll.setWidgetResizable(True)
         settings_scroll.setWidget(self.settings)
+        self.settings_scroll = settings_scroll
         # 小易 AI 客服：独立页面，与首页/我的消息同级
         self.assistant = AssistantPage(self.client)
         self.trades = TradesPage(self.client)
+        # AI 管理：仅管理员可见的独立页面
+        self.ai_manage = AISettingsPage(self.client)
         # 商品详情：独立页面，从商品卡片/小易进入时替换主内容区
         self.detail = DetailPage(self.client)
+        self._legacy_profile_placeholder = QWidget()
         self.pages = [self.home, self.favorites, self.my_products, self.messages,
-                      profile_scroll, settings_scroll, self.assistant, self.trades, self.detail]
+                      self._legacy_profile_placeholder, settings_scroll, self.assistant,
+                      self.trades, self.ai_manage, self.detail]
         for page in self.pages:
             self.stack.addWidget(page)
 
@@ -348,7 +356,8 @@ class MainWindow(QMainWindow):
         self.messages.product_clicked.connect(self.open_detail)
         self.profile.product_clicked.connect(self.open_detail)
         self.profile.show_all_requested.connect(lambda: self.switch_page(PAGE_MINE))
-        self.settings.changed.connect(self._on_settings_changed)
+        self.settings.display_mode_changed.connect(self._apply_display_mode)
+        self.ai_manage.changed.connect(self._on_settings_changed)
         self.assistant.product_requested.connect(self.open_detail)
         self.trades.rating_changed.connect(self._refresh_profile)
         self.detail.changed.connect(self.refresh_all)
@@ -361,14 +370,23 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ 导航
     def switch_page(self, index: int):
+        # 兼容旧入口：个人中心已移入设置 → 账号与隐私
+        if index == PAGE_PROFILE:
+            self.settings.show_section("account")
+            index = PAGE_SETTINGS
         # 游客可以浏览商品详情页（但仍不能进入收藏/发布/消息/设置等）
         if self.is_guest and index not in (PAGE_HOME, PAGE_DETAIL):
             self.toast.show_text("游客模式仅支持浏览商品，登录后可使用该功能")
+            return
+        if index == PAGE_AI_ADMIN and not self.is_admin:
+            self.toast.show_text("仅管理员可以进入 AI 管理")
             return
         if index != self.stack.currentIndex():
             self.signal_line.play()
         self.stack.setCurrentIndex(index)
         for i, btn in enumerate(self.nav_buttons):
+            if btn is None:
+                continue
             btn.setChecked(i == index)
             btn.setProperty("active", i == index)
             repolish(btn)
@@ -380,12 +398,19 @@ class MainWindow(QMainWindow):
             self.messages.reload()
         elif index == PAGE_TRADES:
             self.trades.reload()
-        elif index == PAGE_PROFILE:
-            self._refresh_profile()
         elif index == PAGE_SETTINGS:
             self.settings.reload()
+            self._refresh_profile()
+        elif index == PAGE_AI_ADMIN:
+            self.ai_manage.reload()
         elif index == PAGE_ASSISTANT:
             self.assistant.input.setFocus()
+
+    def _apply_display_mode(self, mode):
+        if mode == "fullscreen":
+            self.showFullScreen()
+        else:
+            self.showNormal()
 
     def _refresh_unread(self):
         """轮询未读消息数，更新左侧导航上的提醒。"""

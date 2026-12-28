@@ -11,6 +11,7 @@ CATEGORIES = ["教材书籍", "数码电子", "生活用品", "运动器材", "�
 CONDITIONS = ["全新", "九成新", "八成新", "七成新", "有使用痕迹"]
 STATUSES = ["on_sale", "reserved", "sold"]
 STATUS_TEXT = {"on_sale": "在售", "reserved": "已预订", "sold": "已售出"}
+ADMIN_USERNAME = "100001"
 SORTS = {"new": "p.created_at DESC, p.id DESC",
          "price_asc": "p.price ASC, p.id DESC",
          "price_desc": "p.price DESC, p.id DESC",
@@ -52,6 +53,7 @@ def _user_public(row) -> dict:
     return {"id": row["id"], "username": row["username"],
             "nickname": row["nickname"], "avatar": row["avatar"] or "",
             "coins": _coin_view(row["coins"]),
+            "is_admin": str(row["username"]) == ADMIN_USERNAME,
             "created_at": row["created_at"]}
 
 
@@ -857,13 +859,13 @@ class Service:
     # ------------------------------------------------------------ 运行期设置
     @staticmethod
     def _is_admin(user) -> bool:
-        """第一个注册的账号（id=1）作为管理员，负责维护服务器级的 AI 配置。"""
-        return bool(user) and user["id"] == 1
+        """账号 100001 是管理员，负责维护服务器级 AI 配置。"""
+        return bool(user) and str(user.get("username", "")) == ADMIN_USERNAME
 
     def _require_admin(self, ctx) -> dict:
         user = self._require(ctx)
         if not self._is_admin(user):
-            raise ApiError("FORBIDDEN", "只有管理员（第一个注册的账号）可以修改 AI 设置")
+            raise ApiError("FORBIDDEN", "只有管理员（账号 100001）可以修改 AI 设置")
         return user
 
     def settings_get(self, ctx, d):

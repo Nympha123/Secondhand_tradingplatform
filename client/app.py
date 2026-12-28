@@ -18,6 +18,7 @@ from client.ui.visual import Arrival, reduced
 from client.ui import theme  # noqa: E402
 from client.ui.login import LoginWindow  # noqa: E402
 from client.ui.main_window import MainWindow, start_startup_update_check  # noqa: E402
+from config import load_config  # noqa: E402
 
 APP_ICON = ROOT / "client" / "ui" / "app_icon.png"
 
@@ -27,7 +28,7 @@ def main():
     app.setApplicationName("校园易物")
     app.setApplicationDisplayName("校园易物 · 校园二手交易平台")
     app.setFont(QFont("Microsoft YaHei UI", 10))
-    app.setStyleSheet(theme.QSS)
+    app.setStyleSheet(theme.style_sheet((load_config().get("client") or {}).get("theme", "day")))
 
     app.setWindowIcon(QIcon(str(APP_ICON)))
     login = LoginWindow()
@@ -37,6 +38,8 @@ def main():
         window = MainWindow(client)
         window.logged_out.connect(lambda: on_logout(window))
         window.show()
+        if str((load_config().get("client") or {}).get("display_mode") or "window") == "fullscreen":
+            window.showFullScreen()
         login.hide()
         windows["main"] = window
 

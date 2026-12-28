@@ -205,6 +205,8 @@ def run_checks(db):
     admin = Client("127.0.0.1", PORT, timeout=5)
     admin.connect()
     admin.token = admin.call("auth.login", username="100001", password="123456")["token"]
+    check("账号100001是管理员", admin.call("auth.me")["user"].get("is_admin") is True)
+    check("普通用户不是管理员", other.call("auth.me")["user"].get("is_admin") is False)
     view = admin.call("settings.get")["ai"]
     check("识别管理员", view["is_admin"] is True)
     check("默认没有 Key", view["has_key"] is False)
