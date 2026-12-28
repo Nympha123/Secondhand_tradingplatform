@@ -6,7 +6,7 @@ from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox
 from client.net import Client
 from client.ui.tasks import TaskRunner
 from client.ui.theme import ACCENT, MUTED, SIGNAL, repolish
-from config import FIXED_SERVER_HOST, FIXED_SERVER_PORT, load_config, save_config
+from config import FIXED_SERVER_HOST, FIXED_SERVER_PORT, client_server, load_config, save_config
 
 from client.ui.visual import ActionButton, CampusPanel
 
@@ -186,7 +186,8 @@ class LoginWindow(QWidget):
             self.reg_btn.setText("注册并登录")
 
     def _server(self):
-        return FIXED_SERVER_HOST, FIXED_SERVER_PORT
+        # config.json 有 client.host 时用于局域网双机测试；否则保持固定本机 127.0.0.1:8888
+        return client_server()
 
     def _ensure_client(self) -> Client:
         host, port = self._server()

@@ -1,33 +1,32 @@
 {
-  "version": "1.4.47",
-  "version_code": 51,
+  "version": "1.4.48",
+  "version_code": 52,
   "released_at": "2026-12-28",
   "notes": [
-    "新增虚拟交易代币『硬币』：users.coins 默认 1000，所有现有账号自动迁移增加 1000 硬币",
-    "个人中心统计新增『硬币』余额（与信誉并列，金棕色数字）；auth.me 返回 coins",
-    "虚拟购买『立即购买』确认框显示硬币余额；交易原子扣除买家硬币并打给卖家，余额不足 BAD 时不能购买",
-    "本次为本地版本 1.4.47（APK versionCode 51），网页端仍等最后统一同步"
+    "双机测试支持：桌面客户端保持默认 127.0.0.1，可在 exe 同级 config.json 的 client.host/port 临时覆盖局域网服务器",
+    "Android APK 支持构建时 --launch-url 写入内置 launch_url.txt（局域网测试包用本机 HTTP 地址），普通包仍走云端",
+    "本次为本地版本 1.4.48（APK versionCode 52），网页端仍等最后统一同步"
   ],
   "web_url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/",
   "web": {
-    "version": "1.4.47",
+    "version": "1.4.48",
     "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/"
   },
   "windows": {
-    "version": "1.4.47",
-    "version_code": 51,
-    "file": "CampusTrade-1.4.47-Windows.exe",
-    "size": 36083571,
-    "sha256": "f1687ba041751329e8dd6341c39c1edb97faa5939f63de0937c104544e5c6802",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.47-Windows.exe"
+    "version": "1.4.48",
+    "version_code": 52,
+    "file": "CampusTrade-1.4.48-Windows.exe",
+    "size": 36085553,
+    "sha256": "7549a2f3946535244e2699e6e94594e64b45cc7094477b19c11a3b0b70f58dc1",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.48-Windows.exe"
   },
   "android": {
-    "version": "1.4.47",
-    "version_code": 51,
-    "file": "CampusTradeMobile-1.4.47.apk",
+    "version": "1.4.48",
+    "version_code": 52,
+    "file": "CampusTradeMobile-1.4.48.apk",
     "size": 533441,
-    "sha256": "a9c813af10b46c25d7143bc6f39957d6a609c86b286319709eb87cd0bc3ca3b0",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.47.apk"
+    "sha256": "a61bc61624fcc655535132ae7b8e57bd7a8a7c732a01330005ef27a148700d53",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.48.apk"
   },
   "local": {
     "available": true,

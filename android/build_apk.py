@@ -3,6 +3,7 @@
 用法： python android/build_apk.py
 产物： dist/CampusTradeMobile.apk
 """
+import argparse
 import shutil
 import subprocess
 import sys
@@ -26,6 +27,10 @@ def run(cmd, **kw):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--launch-url", default="",
+                        help="仅局域网测试包：APK 启动时访问的地址，例如 http://192.168.1.5:8765/")
+    args = parser.parse_args()
     for path in (BT, JAR):
         if not path.exists():
             raise SystemExit(f"missing Android SDK part: {path}")
@@ -45,6 +50,11 @@ def main():
     drawable = AND / "res" / "drawable"
     drawable.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(ROOT / "mobile" / "icons" / "icon-192.png", drawable / "ic_launcher.png")
+    launch_marker = AND / "assets" / "launch_url.txt"
+    if args.launch_url.strip():
+        launch_marker.write_text(args.launch_url.strip(), encoding="utf-8")
+    elif launch_marker.exists():
+        launch_marker.unlink()
 
     # 2) aapt2 编译资源并链接
     run([str(BT / "aapt2.exe"), "compile", "--dir", str(AND / "res"), "-o", str(OUT / "res.zip")])
@@ -88,6 +98,8 @@ def main():
     run(["cmd", "/c", str(BT / "apksigner.bat"), "sign", "--ks", str(ks), "--ks-pass", "pass:android",
          "--key-pass", "pass:android", "--out", str(apk), str(aligned)])
     run(["cmd", "/c", str(BT / "apksigner.bat"), "verify", "--print-certs", str(apk)])
+    if launch_marker.exists():
+        launch_marker.unlink()
     print("APK OK:", apk, round(apk.stat().st_size / 1024), "KB")
 
 

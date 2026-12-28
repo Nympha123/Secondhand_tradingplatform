@@ -19,6 +19,8 @@ FIXED_SERVER_PORT = 8888
 
 DEFAULT_CONFIG = {
     "server": {"host": "127.0.0.1", "port": 8888},
+    # 可选：双机/局域网测试时在 exe 同级 config.json 写 client.host（本机局域网 IP）
+    "client": {"host": "", "port": 8888},
     "ai": {
         "enabled": True,
         "base_url": "https://api.deepseek.com/v1",
@@ -42,6 +44,18 @@ def load_config() -> dict:
             else:
                 cfg[section] = values
     return cfg
+
+
+def client_server(cfg: dict = None) -> tuple:
+    """登录页连接的服务器：默认固定 127.0.0.1，也允许 config.json 的 client.host 覆盖做局域网测试。"""
+    cfg = cfg if isinstance(cfg, dict) else load_config()
+    extra = cfg.get("client") or {}
+    host = str(extra.get("host") or FIXED_SERVER_HOST).strip() or FIXED_SERVER_HOST
+    try:
+        port = int(extra.get("port") or FIXED_SERVER_PORT)
+    except (TypeError, ValueError):
+        port = FIXED_SERVER_PORT
+    return host, port
 
 
 def save_config(cfg: dict) -> None:

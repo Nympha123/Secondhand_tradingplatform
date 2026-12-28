@@ -20,10 +20,9 @@ from version import APP_VERSION, APP_VERSION_CODE  # noqa: E402
 BASE = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com"
 RELEASES = ROOT / "mobile" / "releases"
 NOTES = [
-    "新增虚拟交易代币『硬币』：users.coins 默认 1000，所有现有账号自动迁移增加 1000 硬币",
-    "个人中心统计新增『硬币』余额（与信誉并列，金棕色数字）；auth.me 返回 coins",
-    "虚拟购买『立即购买』确认框显示硬币余额；交易原子扣除买家硬币并打给卖家，余额不足 BAD 时不能购买",
-    "本次为本地版本 1.4.47（APK versionCode 51），网页端仍等最后统一同步",
+    "双机测试支持：桌面客户端保持默认 127.0.0.1，可在 exe 同级 config.json 的 client.host/port 临时覆盖局域网服务器",
+    "Android APK 支持构建时 --launch-url 写入内置 launch_url.txt（局域网测试包用本机 HTTP 地址），普通包仍走云端",
+    "本次为本地版本 1.4.48（APK versionCode 52），网页端仍等最后统一同步",
 ]
 
 

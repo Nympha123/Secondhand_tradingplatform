@@ -11,6 +11,9 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+
 /** 校园易物移动版：用一个 WebView 承载 mobile/ 下的 H5，连接 SQLite 后端的 HTTP API。 */
 public class MainActivity extends Activity {
     private WebView web;
@@ -19,8 +22,26 @@ public class MainActivity extends Activity {
     /** 部署在 CloudBase 云托管的公网地址；打不开时回退到 APK 内置离线页。 */
     private static final String CLOUD_URL = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/";
     private static final String LOCAL_URL = "file:///android_asset/www/index.html";
-    private static final int APP_VERSION_CODE = 51;
-    private static final String APP_VERSION_NAME = "1.4.47";
+    private static final int APP_VERSION_CODE = 52;
+    private static final String APP_VERSION_NAME = "1.4.48";
+
+    /** 局域网测试包可内置 launch_url.txt 指定本机 HTTP 地址；普通包仍打开云端地址。 */
+    private String launchUrl() {
+        try (InputStream in = getAssets().open("launch_url.txt")) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[256];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+            }
+            String url = new String(out.toByteArray(), "UTF-8").trim();
+            if (!url.isEmpty()) {
+                return url;
+            }
+        } catch (Exception ignored) {
+        }
+        return CLOUD_URL;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -85,7 +106,7 @@ public class MainActivity extends Activity {
             }
         }, "AndroidBridge");
         setContentView(web);
-        web.loadUrl(CLOUD_URL);
+        web.loadUrl(launchUrl());
     }
 
     @Override

@@ -23,7 +23,7 @@ from client.ui import theme  # noqa: E402
 from client.ui.dialogs import DetailDialog  # noqa: E402
 from client.ui.login import LoginWindow  # noqa: E402
 from client.ui.main_window import MainWindow  # noqa: E402
-from config import load_config  # noqa: E402, F401
+from config import client_server, load_config  # noqa: E402, F401
 from server.ai import AIClient  # noqa: E402
 from server.db import Database  # noqa: E402
 from server.net import TradeServer  # noqa: E402
@@ -77,6 +77,9 @@ def main():
     check("登录窗无服务器输入框且默认固定 127.0.0.1:8888",
           not hasattr(login, "host_input") and not hasattr(login, "port_input")
           and login._server() == ("127.0.0.1", 8888))
+    check("config.json 的 client.host 可覆盖局域网服务器地址",
+          client_server({"client": {"host": "10.17.52.69", "port": 8888}})
+          == ("10.17.52.69", 8888))
     login._server = lambda: ("127.0.0.1", PORT)
     holder = {}
     login.guest_entered.connect(lambda c: holder.__setitem__("guest", c))
@@ -133,7 +136,7 @@ def main():
     print("\n[5] 更新检测基础逻辑")
     check("版本号 is_newer 正常", is_newer("1.4.0", "1.3.0") and is_newer("1.3.1", "1.3.0")
           and not is_newer("1.3.0", "1.3.0") and not is_newer("1.2.9", "1.3.0"))
-    check("版本号为 1.4.47 且 code>=51", APP_VERSION == "1.4.47")
+    check("版本号为 1.4.48 且 code>=52", APP_VERSION == "1.4.48")
     import client.ui.main_window as mw
     from client.ui.login import LoginWindow as _LW  # noqa: F401
     c2 = Client("127.0.0.1", PORT, timeout=5)
