@@ -21,10 +21,10 @@ from PyQt6.QtWidgets import QApplication  # noqa: E402
 
 from client.net import Client  # noqa: E402
 from client.ui import theme  # noqa: E402
-from client.ui.dialogs import AssistantDialog, DetailDialog, PublishDialog  # noqa: E402
+from client.ui.dialogs import AssistantDialog, DetailDialog  # noqa: E402
 from client.ui.login import LoginWindow  # noqa: E402
 from client.ui.pages import AISettingsPage  # noqa: E402
-from client.ui.main_window import MainWindow, PAGE_AI_ADMIN  # noqa: E402
+from client.ui.main_window import MainWindow, PAGE_AI_ADMIN, PAGE_PUBLISH  # noqa: E402
 from config import load_config  # noqa: E402
 from server.ai import AIClient  # noqa: E402
 from server.db import Database  # noqa: E402
@@ -121,20 +121,22 @@ def main():
 
     print("\n[5] 发布（含 AI 生成描述）")
     win.switch_page(0)
-    dialog = PublishDialog(client, win.meta, win)
-    dialog.title_input.setText("界面测试商品 折叠台灯")
-    dialog.category_box.setCurrentText("生活用品")
-    dialog.price_box.setValue(42)
-    dialog.show()
-    dialog.generate_description()
-    check("AI 生成描述返回内容", wait_until(app, lambda: len(dialog.desc_input.toPlainText()) > 20))
-    check("来源标记为本地模板", "本地" in dialog.ai_hint.text(), dialog.ai_hint.text())
-    dialog.do_publish()
-    check("发布成功并关闭", wait_until(app, lambda: dialog.product_id is not None))
-    dialog.close()
+    win.open_publish()
+    check("发布入口为独立页面", win.stack.currentIndex() == PAGE_PUBLISH
+          and win.stack.currentWidget() is win.publish)
+    page = win.publish
+    page.title_input.setText("界面测试商品 折叠台灯")
+    page.category_box.setCurrentText("生活用品")
+    page.price_box.setValue(42)
+    page.generate_description()
+    check("AI 生成描述返回内容", wait_until(app, lambda: len(page.desc_input.toPlainText()) > 20))
+    check("来源标记为本地模板", "本地" in page.ai_hint.text(), page.ai_hint.text())
+    page.do_publish()
+    check("发布成功并回到首页", wait_until(
+        app, lambda: page.product_id is not None and win.stack.currentIndex() == 0))
 
     print("\n[6] 详情与留言")
-    new_id = dialog.product_id
+    new_id = page.product_id
     detail = DetailDialog(client, new_id, win)
     detail.show()
     check("详情标题正确", wait_until(

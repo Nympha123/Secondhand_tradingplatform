@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit,
                              QToolButton, QVBoxLayout, QWidget)
 
 from client.browse_history import make_placeholder, record_view
-from client.ui.dialogs import AssistantPage, DetailPage, PublishDialog
+from client.ui.dialogs import AssistantPage, DetailPage, PublishPage
 from client.ui.pages import (FavoritesPage, HomePage, MessagesPage, MyProductsPage,
                              ProfilePage, SettingsPage, TradesPage, AISettingsPage)
 from client.ui.tasks import TaskRunner
@@ -25,6 +25,7 @@ PAGE_HOME, PAGE_FAVORITES, PAGE_MINE, PAGE_MESSAGES, PAGE_PROFILE, PAGE_SETTINGS
 PAGE_TRADES = 7  # 交易历史（导航项）
 PAGE_AI_ADMIN = 8  # AI 管理（仅管理员可见）
 PAGE_DETAIL = 9  # 商品详情独立页面（不在侧栏显示，由商品卡片/小易进入）
+PAGE_PUBLISH = 10  # 发布二手商品独立页面（不在侧栏显示）
 # 侧栏显示顺序：小易放在首页和我的收藏之间（页面索引保持不变，避免影响既有跳转）
 NAV_ORDER = [PAGE_HOME, PAGE_ASSISTANT, PAGE_FAVORITES, PAGE_MINE, PAGE_MESSAGES,
              PAGE_TRADES, PAGE_SETTINGS]
@@ -145,6 +146,7 @@ class MainWindow(QMainWindow):
         self.unread = 0
         self._unread_busy = False
         self._detail_return_index = PAGE_HOME
+        self._publish_return_index = PAGE_HOME
 
         from version import APP_VERSION
         self.setWindowTitle(f"校园易物 · 校园二手交易平台 v{APP_VERSION}")
@@ -340,10 +342,12 @@ class MainWindow(QMainWindow):
         self.ai_manage = AISettingsPage(self.client)
         # 商品详情：独立页面，从商品卡片/小易进入时替换主内容区
         self.detail = DetailPage(self.client)
+        # 发布商品：独立页面（不再用弹窗）
+        self.publish = PublishPage(self.client, self.meta)
         self._legacy_profile_placeholder = QWidget()
         self.pages = [self.home, self.favorites, self.my_products, self.messages,
                       self._legacy_profile_placeholder, settings_scroll, self.assistant,
-                      self.trades, self.ai_manage, self.detail]
+                      self.trades, self.ai_manage, self.detail, self.publish]
         for page in self.pages:
             self.stack.addWidget(page)
 
@@ -363,6 +367,8 @@ class MainWindow(QMainWindow):
         self.detail.changed.connect(self.refresh_all)
         self.detail.back_requested.connect(self._leave_detail)
         self.detail.loaded.connect(self._on_detail_loaded)
+        self.publish.published.connect(self._on_product_published)
+        self.publish.cancel_requested.connect(self._cancel_publish)
 
         self.signal_line = PageSignal(wrapper)
         layout.addWidget(self.stack)
@@ -433,6 +439,7 @@ class MainWindow(QMainWindow):
     def _load_meta(self):
         def ok(data):
             self.meta = data
+            self.publish.set_meta(data)
             ai_ready = bool(data.get("ai_ready"))
             self.statusBar().showMessage(
                 f"已连接 {self.client.host}:{self.client.port} · "
@@ -510,13 +517,29 @@ class MainWindow(QMainWindow):
         if not self.meta.get("categories"):
             self.toast.show_text("正在读取分类，请稍候")
             return
-        dialog = PublishDialog(self.client, self.meta, self)
-        if dialog.exec():
-            self.toast.show_text("发布成功，已上架")
-            self.home.reload()
-            if self.stack.currentIndex() == PAGE_MINE:
-                self.my_products.reload()
-            self._refresh_profile()
+        current = self.stack.currentIndex()
+        if current != PAGE_PUBLISH:
+            self._publish_return_index = current
+        self.publish.prepare(self.meta)
+        self.switch_page(PAGE_PUBLISH)
+        self.publish.title_input.setFocus()
+
+    def _cancel_publish(self):
+        target = self._publish_return_index
+        if target == PAGE_PUBLISH or not (0 <= target < self.stack.count()):
+            target = PAGE_HOME
+        self.publish.reset()
+        self.switch_page(target)
+
+    def _on_product_published(self, product_id):
+        self.toast.show_text("发布成功，已上架")
+        self.home.reload()
+        self.my_products.reload()
+        self._refresh_profile()
+        target = self._publish_return_index
+        if target == PAGE_PUBLISH or not (0 <= target < self.stack.count()):
+            target = PAGE_HOME
+        self.switch_page(target)
 
     def toggle_favorite(self, product_id: int, favorited: bool):
         if self.is_guest:

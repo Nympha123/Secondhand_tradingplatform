@@ -25,21 +25,32 @@ class _BaseDialog(QDialog):
 
 
 # ---------------------------------------------------------------- 发布商品
-class PublishDialog(_BaseDialog):
+class PublishPage(QWidget):
+    """发布二手商品独立页面（主窗口内，不再使用弹窗）。"""
+
+    published = pyqtSignal(int)
+    cancel_requested = pyqtSignal()
+
     def __init__(self, client, meta: dict, parent=None):
         super().__init__(parent)
         self.client = client
+        self.tasks = TaskRunner(self)
         self.product_id = None
         self.categories = meta.get("categories") or ["其他"]
         self.conditions = meta.get("conditions") or ["九成新"]
         self.image_b64 = ""
         self.thumb_b64 = ""
         self._estimate = None
-        self.setWindowTitle("发布商品")
-        self.setMinimumSize(560, 500)
-        self.resize(610, min(770, self.screen().availableGeometry().height()-60))
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
+        top = QHBoxLayout()
+        self.back_btn = QPushButton("← 返回")
+        self.back_btn.setProperty("role", "link")
+        self.back_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.back_btn.clicked.connect(self.cancel_requested.emit)
+        top.addWidget(self.back_btn)
+        top.addStretch(1)
+        outer.addLayout(top)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         form_body = QWidget()
@@ -171,7 +182,7 @@ class PublishDialog(_BaseDialog):
         buttons = QHBoxLayout()
         buttons.addStretch(1)
         cancel = QPushButton("取消")
-        cancel.clicked.connect(self.reject)
+        cancel.clicked.connect(self._cancel)
         self.submit = ActionButton("发布")
         self.submit.setFixedWidth(120)
         self.submit.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -347,13 +358,73 @@ class PublishDialog(_BaseDialog):
                        self._on_published, self._on_publish_error)
 
     def _on_published(self, data):
-        self.product_id = data.get("product_id")
-        self.accept()
+        self.product_id = int(data.get("product_id") or 0)
+        self._reset_fields()
+        self.published.emit(self.product_id)
 
     def _on_publish_error(self, code, message):
         self.submit.setEnabled(True)
         self.submit.setText("发布")
         self.error.setText(message)
+
+    def _cancel(self):
+        self.cancel_requested.emit()
+
+    def set_meta(self, meta: dict):
+        """主窗口拿到 meta 后刷新分类/成色下拉框，并尽量保留当前选择。"""
+        categories = list((meta or {}).get("categories") or ["其他"])
+        conditions = list((meta or {}).get("conditions") or ["九成新"])
+        self.categories = categories
+        self.conditions = conditions
+        current_category = self.category_box.currentText()
+        current_condition = self.condition_box.currentText()
+        self.category_box.blockSignals(True)
+        self.category_box.clear()
+        self.category_box.addItems(categories)
+        idx = self.category_box.findText(current_category)
+        self.category_box.setCurrentIndex(idx if idx >= 0 else 0)
+        self.category_box.blockSignals(False)
+        self.condition_box.blockSignals(True)
+        self.condition_box.clear()
+        self.condition_box.addItems(conditions)
+        idx = self.condition_box.findText(current_condition)
+        if idx < 0:
+            idx = self.condition_box.findText("九成新")
+        self.condition_box.setCurrentIndex(idx if idx >= 0 else 0)
+        self.condition_box.blockSignals(False)
+
+    def reset(self):
+        self.product_id = None
+        self._reset_fields()
+
+    def prepare(self, meta=None):
+        if meta:
+            self.set_meta(meta)
+        self.reset()
+
+    def _reset_fields(self):
+        self.title_input.clear()
+        self.category_box.setCurrentIndex(0)
+        idx = self.condition_box.findText("九成新")
+        self.condition_box.setCurrentIndex(idx if idx >= 0 else 0)
+        self.price_box.setValue(0.0)
+        self.tags_input.clear()
+        self.desc_input.clear()
+        self._estimate = None
+        self.estimate_label.setText("图片可选；填写名称/成色后可用 AI 给一个参考价")
+        self.estimate_label.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
+        self.apply_price_btn.hide()
+        self.ai_hint.clear()
+        self.ai_btn.setEnabled(True)
+        self.ai_btn.setText("AI 生成描述")
+        self.estimate_btn.setEnabled(True)
+        self.estimate_btn.setText("AI 估价")
+        self.trend_btn.setEnabled(True)
+        self.trend_btn.setText("价格走势")
+        self.submit.setEnabled(True)
+        self.submit.setText("发布")
+        self.error.clear()
+        self.remove_image()
 
 
 # ---------------------------------------------------------------- 商品详情

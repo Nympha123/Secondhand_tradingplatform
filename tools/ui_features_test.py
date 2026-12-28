@@ -22,8 +22,8 @@ from PyQt6.QtWidgets import QApplication, QFileDialog, QLabel, QPushButton  # no
 
 from client.net import Client  # noqa: E402
 from client.ui import theme  # noqa: E402
-from client.ui.dialogs import BuyDialog, DetailDialog, DetailPage, PublishDialog  # noqa: E402
-from client.ui.main_window import MainWindow, PAGE_DETAIL, PAGE_TRADES  # noqa: E402
+from client.ui.dialogs import BuyDialog, DetailDialog, DetailPage  # noqa: E402
+from client.ui.main_window import MainWindow, PAGE_DETAIL, PAGE_PUBLISH, PAGE_TRADES  # noqa: E402
 from client.ui.pages import TradesPage  # noqa: E402
 from server.ai import AIClient  # noqa: E402
 from server.db import Database  # noqa: E402
@@ -193,11 +193,14 @@ def main():
     win.switch_page(0)
 
     print("\n[2] 发布 + 图片 + 估价")
-    dialog = PublishDialog(client, win.meta, win)
+    win.open_publish()
+    check("发布入口进入独立页面而非弹窗",
+          win.stack.currentIndex() == PAGE_PUBLISH and win.stack.currentWidget() is win.publish
+          and win.publish.back_btn.isVisible())
+    dialog = win.publish
     dialog.title_input.setText("带图测试台灯")
     dialog.category_box.setCurrentText("生活用品")
     dialog.price_box.setValue(50)
-    dialog.show()
     QFileDialog.getOpenFileName = staticmethod(lambda *a, **k: (str(ROOT / "shots" / "02_home.png"), "图片"))
     dialog.choose_image()
     check("选图后生成 base64", bool(dialog.image_b64) and bool(dialog.thumb_b64))
@@ -212,7 +215,7 @@ def main():
     dialog.do_publish()
     check("带图商品发布成功", wait_until(lambda: dialog.product_id is not None))
     pid = dialog.product_id
-    dialog.close()
+    check("发布成功后返回之前的页面", wait_until(lambda: win.stack.currentIndex() == 0))
 
     print("\n[3] 卡片与详情显示图片/状态")
     win.home.reload()
