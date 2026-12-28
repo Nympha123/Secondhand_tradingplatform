@@ -33,7 +33,7 @@ const check = (name, ok, detail = '') => { console.log(`  [${ok ? 'PASS' : 'FAIL
     await sleep(1500);
     check('登录页加载下载中心（APK + EXE）', await waitFor("!!document.querySelector('#dlLinks .dl-btn') && document.querySelectorAll('#dlLinks .dl-btn').length===2"));
     const loginLinks = await ev("Array.from(document.querySelectorAll('#dlLinks .dl-btn')).map(a=>a.getAttribute('href')+'|'+a.innerText).join('\\n')");
-    check('下载链接指向 releases 目录', loginLinks.includes('/releases/CampusTradeMobile-1.4.48.apk') && loginLinks.includes('/releases/CampusTrade-1.4.48-Windows.exe'), loginLinks);
+    check('下载链接指向 releases 目录', loginLinks.includes('/releases/CampusTradeMobile-1.4.49.apk') && loginLinks.includes('/releases/CampusTrade-1.4.49-Windows.exe'), loginLinks);
 
     await ev("document.getElementById('luser').value='100001';document.getElementById('lpass').value='123456';document.getElementById('doLogin').click();1");
     check('登录后首页加载', await waitFor("document.querySelectorAll('#grid .pcard').length>0", 12000));
@@ -48,7 +48,7 @@ const check = (name, ok, detail = '') => { console.log(`  [${ok ? 'PASS' : 'FAIL
     await ev("document.querySelector('#tabbar button[data-tab=\"me\"]').click();1");
     check('“我的”页加载', await waitFor("!!document.getElementById('toMine')"));
     check('登录后的“我的”页有 APK/EXE 下载', await waitFor("document.querySelectorAll('#dlLinks2 .dl-btn').length===2"));
-    check('我的页显示网页版本号', (await ev("document.getElementById('versionHint').innerText")).includes('1.4.48'));
+    check('我的页显示网页版本号', (await ev("document.getElementById('versionHint').innerText")).includes('1.4.49'));
     await ev("document.getElementById('checkUpdateBtn').click();1"); await sleep(900);
     check('检查更新：已是最新版本', (await ev("document.getElementById('toast').innerText")).includes('已是最新版本'));
 
