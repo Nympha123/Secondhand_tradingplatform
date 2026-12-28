@@ -1,6 +1,6 @@
 'use strict';
 /* 校园易物 移动版/网页版：单页 H5，复用同一套后端 action（经 HTTP /api/<action>） */
-const WEB_VERSION = '1.4.49';
+const WEB_VERSION = '1.4.50';
 const CATEGORY_COLORS = {
   '教材书籍': ['#ECEFEB', '#181B1D'], '数码电子': ['#ECEFEB', '#181B1D'], '生活用品': ['#ECEFEB', '#181B1D'],
   '运动器材': ['#ECEFEB', '#181B1D'], '服饰鞋包': ['#ECEFEB', '#181B1D'], '乐器文娱': ['#ECEFEB', '#181B1D'],
@@ -10,10 +10,19 @@ const CATEGORY_MARKS = { '教材书籍': '书', '数码电子': '数', '生活�
 const CATS = ['全部', '教材书籍', '数码电子', '生活用品', '运动器材', '服饰鞋包', '乐器文娱', '其他'];
 const CONDS = ['全新', '九成新', '八成新', '七成新', '有使用痕迹'];
 
+function initialApiBase() {
+  const saved = localStorage.getItem('ct_api') || '';
+  const embedded = (typeof window !== 'undefined' && window.__CT_API_BASE__) || '';
+  const stale = ['http://10.0.2.2:8765', 'http://10.17.52.69:8765'];
+  // 局域网测试 APK 内置了服务器地址；旧版本遗留的错误默认值直接忽略
+  if (embedded && (!saved || stale.includes(saved.replace(/\/+$/, '')))) return embedded;
+  return saved || embedded || (new URLSearchParams(location.search).get('api') || '');
+}
+
 const S = {
   token: localStorage.getItem('ct_token') || '',
   user: JSON.parse(localStorage.getItem('ct_user') || 'null'),
-  apiBase: localStorage.getItem('ct_api') || (new URLSearchParams(location.search).get('api') || ''),
+  apiBase: initialApiBase(),
   authTab: 'login',
   tab: 'home',
   keyword: '', semantic: false, category: '全部', condition: '', min_price: '', max_price: '', sort: 'new',
@@ -36,11 +45,24 @@ function apiBase() {
   if (location.protocol === 'http:' || location.protocol === 'https:') return location.origin;
   return 'http://10.0.2.2:8765';
 }
-async function api(action, data = {}, auth = true) {
-  const res = await fetch(apiBase() + '/api/' + action, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token: auth ? S.token : null, data })
-  });
+async function api(action, data = {}, auth = true, timeoutMs = 0) {
+  const controller = timeoutMs ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  let res;
+  try {
+    res = await fetch(apiBase() + '/api/' + action, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: auth ? S.token : null, data }),
+      signal: controller ? controller.signal : undefined,
+    });
+  } catch (e) {
+    if (e && e.name === 'AbortError') {
+      throw new Error('连接服务器超时，请检查服务器地址、同一 Wi-Fi 和服务器是否启动');
+    }
+    throw new Error('连接不上服务器，请检查服务器地址（如 http://电脑IP:8765）以及是否同一 Wi-Fi');
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
   let j = null;
   try { j = await res.json(); } catch (e) { throw new Error('服务器返回格式错误'); }
   if (!j || !j.ok) { const err = new Error((j && j.error && j.error.message) || '请求失败'); err.code = j && j.error && j.error.code; throw err; }
@@ -99,12 +121,12 @@ async function doLogin() {
       const nick = ($('#lnick') && $('#lnick').value.trim()) || '';
       if (!nick) { errEl.textContent = '请输入昵称'; btn.disabled = false; btn.textContent = '注册并登录'; return; }
       if (p.length < 6) { errEl.textContent = '密码至少 6 位'; btn.disabled = false; btn.textContent = '注册并登录'; return; }
-      const created = await api('auth.register', { password: p, nickname: nick }, false);
+      const created = await api('auth.register', { password: p, nickname: nick }, false, 8000);
       loginId = created.user.username; // 系统自动分配的数字 ID
     } else {
       loginId = $('#luser').value.trim();
     }
-    const d = await api('auth.login', { username: loginId, password: p }, false);
+    const d = await api('auth.login', { username: loginId, password: p }, false, 8000);
     S.token = d.token; S.user = d.user; S.guest = false; saveAuth();
     enterApp();
     if (reg) toast('注册成功，你的数字 ID：' + loginId, 5000);

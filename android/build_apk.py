@@ -4,6 +4,7 @@
 产物： dist/CampusTradeMobile.apk
 """
 import argparse
+import json
 import shutil
 import subprocess
 import sys
@@ -30,6 +31,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--launch-url", default="",
                         help="仅局域网测试包：APK 启动时访问的地址，例如 http://192.168.1.5:8765/")
+    parser.add_argument("--api-base", default="",
+                        help="仅局域网测试包：直接写入内置 H5 的默认服务器地址，例如 http://192.168.1.5:8765")
     args = parser.parse_args()
     for path in (BT, JAR):
         if not path.exists():
@@ -50,9 +53,21 @@ def main():
     drawable = AND / "res" / "drawable"
     drawable.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(ROOT / "mobile" / "icons" / "icon-192.png", drawable / "ic_launcher.png")
+    if args.api_base.strip():
+        index_file = assets_www / "index.html"
+        html = index_file.read_text(encoding="utf-8")
+        marker = '<script src="app.js"></script>'
+        if marker not in html:
+            raise SystemExit("mobile/index.html 找不到 app.js 脚本标签")
+        injected = ('<script>window.__CT_API_BASE__ = '
+                    + json.dumps(args.api_base.strip()) + ';</script>\n' + marker)
+        index_file.write_text(html.replace(marker, injected, 1), encoding="utf-8")
     launch_marker = AND / "assets" / "launch_url.txt"
     if args.launch_url.strip():
         launch_marker.write_text(args.launch_url.strip(), encoding="utf-8")
+    elif args.api_base.strip():
+        # 直接用内置 H5 登录页；即使服务器暂时连不上也能显示登录界面和服务器地址
+        launch_marker.write_text("file:///android_asset/www/index.html", encoding="utf-8")
     elif launch_marker.exists():
         launch_marker.unlink()
 
