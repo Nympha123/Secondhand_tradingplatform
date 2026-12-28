@@ -1,32 +1,32 @@
 {
-  "version": "1.4.21",
-  "version_code": 25,
+  "version": "1.4.22",
+  "version_code": 26,
   "released_at": "2026-12-28",
   "notes": [
-    "搜索栏改成圆角胶囊样式（浅灰底、无独立按钮），放大镜移到栏内右侧；去掉独立的搜索按钮",
-    "AI 语义搜索按钮合并为搜索栏内放大镜右侧的小图标；点放大镜=普通搜索，点 AI 图标=语义搜索，回车仍普通搜索",
-    "保留空状态循环轨道、三横线排序筛选入口等前序改动；本次为本地版本 1.4.21（APK versionCode 25），网页端仍等最后统一同步"
+    "排序与筛选入口改成与其它图标一致的线框风格：透明底、深色细三横线，无深色色块/白字；悬停浅灰背景",
+    "保留搜索栏内放大镜+AI图标、空状态循环动画、首页排除本人等前序改动",
+    "本次为本地版本 1.4.22（APK versionCode 26），网页端仍等最后统一同步"
   ],
   "web_url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/",
   "web": {
-    "version": "1.4.21",
+    "version": "1.4.22",
     "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/"
   },
   "windows": {
-    "version": "1.4.21",
-    "version_code": 25,
-    "file": "CampusTrade-1.4.21-Windows.exe",
-    "size": 36027830,
-    "sha256": "bff477f0446f428e49fd09ceace8784652977ec58778ed35fa1999addfacc31a",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.21-Windows.exe"
+    "version": "1.4.22",
+    "version_code": 26,
+    "file": "CampusTrade-1.4.22-Windows.exe",
+    "size": 36026734,
+    "sha256": "22005a24e76b7f78b2d9f5fe57b1b24521b70dd15242be1dc1d306a0bba8b3f9",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.22-Windows.exe"
   },
   "android": {
-    "version": "1.4.21",
-    "version_code": 25,
-    "file": "CampusTradeMobile-1.4.21.apk",
+    "version": "1.4.22",
+    "version_code": 26,
+    "file": "CampusTradeMobile-1.4.22.apk",
     "size": 533441,
-    "sha256": "644789617f8e7c74f885f4248be56daf323cf61f0d7048efd50eb076c042fce5",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.21.apk"
+    "sha256": "c08d0d054dcf14d2a3fb64f31394c14bb2b28560b12e2154f4c9a517d1adb69d",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.22.apk"
   },
   "local": {
     "available": true,

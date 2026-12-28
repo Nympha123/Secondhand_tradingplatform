@@ -20,9 +20,9 @@ from version import APP_VERSION, APP_VERSION_CODE  # noqa: E402
 BASE = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com"
 RELEASES = ROOT / "mobile" / "releases"
 NOTES = [
-    "搜索栏改成圆角胶囊样式（浅灰底、无独立按钮），放大镜移到栏内右侧；去掉独立的搜索按钮",
-    "AI 语义搜索按钮合并为搜索栏内放大镜右侧的小图标；点放大镜=普通搜索，点 AI 图标=语义搜索，回车仍普通搜索",
-    "保留空状态循环轨道、三横线排序筛选入口等前序改动；本次为本地版本 1.4.21（APK versionCode 25），网页端仍等最后统一同步",
+    "排序与筛选入口改成与其它图标一致的线框风格：透明底、深色细三横线，无深色色块/白字；悬停浅灰背景",
+    "保留搜索栏内放大镜+AI图标、空状态循环动画、首页排除本人等前序改动",
+    "本次为本地版本 1.4.22（APK versionCode 26），网页端仍等最后统一同步",
 ]
 
 

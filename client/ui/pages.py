@@ -215,16 +215,17 @@ class HomePage(QWidget):
         # 排序与筛选合并为一个三横线图标入口（点击打开同一个弹层）
         self.sort_filter_btn = QPushButton()
         self.sort_filter_btn.setObjectName("SortFilterButton")
-        self.sort_filter_btn.setFixedSize(48, 38)
-        self.sort_filter_btn.setIcon(QIcon(symbol("排序筛选", 26, "#FFFFFF", True)))
-        self.sort_filter_btn.setIconSize(QSize(26, 26))
+        self.sort_filter_btn.setFixedSize(42, 38)
+        # 与其它图标一致的线框风格：透明底、深色细三横线，不使用深色色块/白字
+        self.sort_filter_btn.setIcon(QIcon(symbol("排序筛选", 24)))
+        self.sort_filter_btn.setIconSize(QSize(24, 24))
         self.sort_filter_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.sort_filter_btn.setToolTip("排序与筛选")
         self.sort_filter_btn.setAccessibleName("排序与筛选")
         self.sort_filter_btn.setStyleSheet(
-            "QPushButton {background:#3D4553;border:1px solid #3D4553;border-radius:4px;padding:0;}"
-            "QPushButton:hover {background:#181B1D;border-color:#181B1D;}"
-            "QPushButton:pressed {background:#181B1D;border-color:#181B1D;}")
+            "QPushButton {background:transparent;border:none;padding:0;}"
+            "QPushButton:hover {background:#ECEFEA;border:none;border-radius:5px;}"
+            "QPushButton:pressed {background:#E2E5E1;border:none;border-radius:5px;}")
         self.sort_filter_btn.clicked.connect(self._open_filters)
         head.addWidget(self.sort_filter_btn)
         root.addLayout(head)
