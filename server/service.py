@@ -207,13 +207,13 @@ class Service:
         return [int(r["score"]) for r in rows if r["score"] is not None]
 
     def _credit_score(self, user, stats):
-        """信誉分 0-100：基础 70 + 交易评分(≤20) + 成交笔数(≤5) + 发布(≤5) + 注册时长(≤5)。"""
+        """信誉分 0-100：初始默认 60 + 交易评分(≤20) + 成交笔数(≤10) + 发布(≤5) + 注册时长(≤5)。"""
         ratings = self._received_ratings(user["id"])
         if ratings:
-            # 1 星=0，3 星=10，5 星=20；没有收到评分时保留基础分 8
+            # 1 星=0，3 星=10，5 星=20；没有收到评分时不加分，新账号保持初始默认 60 分
             rating_bonus = round(20 * (sum(ratings) / len(ratings) - 1) / 4)
         else:
-            rating_bonus = 8
+            rating_bonus = 0
         completed = self.db.query_one(
             "SELECT COUNT(*) AS n FROM transactions WHERE buyer_id = ? OR seller_id = ?",
             (user["id"], user["id"]))["n"]
@@ -221,7 +221,7 @@ class Service:
             "SELECT CAST(julianday('now','localtime') - julianday(created_at) AS INTEGER) AS days "
             "FROM users WHERE id = ?", (user["id"],))
         days = max(0, int(age["days"] or 0)) if age else 0
-        score = (70 + int(rating_bonus) + min(5, int(completed))
+        score = (60 + int(rating_bonus) + min(10, int(completed))
                  + min(5, int(stats.get("products", 0))) + min(5, days // 2))
         return max(0, min(100, int(score)))
 
@@ -292,9 +292,12 @@ class Service:
         return "(" + " AND ".join(parts) + ")"
 
     def list_products(self, ctx, d):
-        where, params = ["p.status != 'sold'"], []
+        where, params = [], []
         category = str(d.get("category", "")).strip()
         keyword = str(d.get("keyword", "")).strip()
+        # 首页只推送在售/已预订商品；但用户主动搜索（有关键词）时可搜到已售出商品。
+        if not keyword:
+            where.append("p.status != 'sold'")
         if category and category != "全部":
             where.append("p.category = ?")
             params.append(category)
@@ -551,7 +554,8 @@ class Service:
             raise ApiError("BAD_REQUEST", "请输入搜索内容")
         intent = self.ai.parse_query(query) or {}
         keywords = str(intent.get("keywords") or "").strip() or query
-        where = ["p.status != 'sold'"]
+        # 语义搜索属于主动搜索，已售出的商品也要能搜到并展示售出状态。
+        where = []
         params = []
         where.append(self._keyword_clause(keywords, params))
         if intent.get("category"):

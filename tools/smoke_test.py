@@ -110,9 +110,7 @@ def run_checks(db):
     check("登录拿到 token", len(login["token"]) > 20)
     me = c.call("auth.me")
     check("auth.me 正常", me["user"]["nickname"] == "测试同学")
-    check("auth.me 返回自动计算的 0~100 信誉分",
-          isinstance(me["stats"].get("credit"), int) and 0 <= me["stats"]["credit"] <= 100,
-          me["stats"].get("credit"))
+    check("新账号信誉初始默认 60 分", me["stats"].get("credit") == 60, me["stats"].get("credit"))
     check("所有新账号初始硬币为 1000",
           me["stats"].get("coins") == 1000 and me["user"].get("coins") == 1000,
           me["stats"].get("coins"))
@@ -385,7 +383,11 @@ def run_checks(db):
     except Exception as exc:
         check("非卖家不能改状态", getattr(exc, "code", "") == "FORBIDDEN")
     c.call("product.set_status", product_id=pid2, status="sold")
-    check("已售出不出现在列表", not other.call("product.list", keyword="带图测试台灯")["items"])
+    sold_search = other.call("product.list", keyword="带图测试台灯")["items"]
+    check("已售出商品也可以被搜索到",
+          any(i["id"] == pid2 and i["status"] == "sold" for i in sold_search))
+    check("已售出商品不在首页默认推送",
+          all(i["id"] != pid2 for i in other.call("product.list", category="全部")["items"]))
     check("已售出详情仍可打开", c.call("product.get", product_id=pid2)["product"]["status"] == "sold")
 
     before = c.call("message.unread")["count"]
@@ -410,7 +412,8 @@ def run_checks(db):
           parsed)
     sem2 = c.call("search.semantic", query="100 以内的台灯")
     check("语义搜索按意图过滤价格", all(i["price"] <= 100 for i in sem2["items"]) and "intent" in sem2)
-    check("语义搜索也不返回本人已售出商品", all(i["id"] not in (pid, pid2) for i in sem2["items"]))
+    check("语义搜索也能搜到已售出的本人商品",
+          any(i["id"] == pid2 and i["status"] == "sold" for i in sem2["items"]))
     senti_stats = c.call("stats.sentiment")
     check("卖家情感统计可读", "counts" in senti_stats and "total" in senti_stats)
 
