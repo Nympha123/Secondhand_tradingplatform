@@ -3,7 +3,7 @@ import os
 import math
 from pathlib import Path
 from PyQt6.QtCore import Qt, QPointF, QRectF, QSize, QTimer, QElapsedTimer, QVariantAnimation, QEasingCurve
-from PyQt6.QtGui import QPainter, QPainterPath, QPen, QFont, QColor, QPixmap, QIcon, QPolygonF
+from PyQt6.QtGui import QPainter, QPainterPath, QPen, QFont, QFontMetrics, QColor, QPixmap, QIcon, QPolygonF
 from PyQt6.QtWidgets import QWidget, QLabel, QPushButton
 from PyQt6.QtSvg import QSvgRenderer
 from client.ui.theme import SIGNAL, TEXT, MUTED
@@ -202,7 +202,14 @@ class CampusPanel(QWidget):
             label(p,37,134,"校园易物",55,TEXT,3,True)
             label(p,41,169,"校园二手交易平台",16,TEXT,3)
             from config import FIXED_SERVER_HOST, FIXED_SERVER_PORT
-            label(p,470,622,f"/ {FIXED_SERVER_HOST}.{FIXED_SERVER_PORT}",12,"#C9D2CE",1,False,False,True)
+            server_text = f"{FIXED_SERVER_HOST}.{FIXED_SERVER_PORT}"
+            # 服务器文字右对齐；斜杠单独用黄色、加粗并略加大
+            rest_font = QFont("Bahnschrift")
+            rest_font.setPixelSize(12)
+            rest_font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 1)
+            rest_width = QFontMetrics(rest_font).horizontalAdvance(server_text)
+            label(p,470,622,server_text,12,"#C9D2CE",1,False,False,True)
+            label(p,470-rest_width-7,622,"/",15,SIGNAL,1,True,False,True)
 
 
 def ease(x):

@@ -20,9 +20,9 @@ from version import APP_VERSION, APP_VERSION_CODE  # noqa: E402
 BASE = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com"
 RELEASES = ROOT / "mobile" / "releases"
 NOTES = [
-    "商品卡片：收藏爱心按钮从图片右上角移到商品名同一行右侧（与标题同行垂直居中），不再覆盖图片",
-    "保留线框三横线入口、搜索栏内放大镜+AI图标、空状态循环动画、首页排除本人等前序改动",
-    "本次为本地版本 1.4.23（APK versionCode 27），网页端仍等最后统一同步",
+    "登录插画右下角服务器标签：/ 改成黄色（SIGNAL #FFE329），字号 15 并加粗；127.0.0.1.8888 仍为浅灰 12px",
+    "保留收藏爱心移到标题行、线框三横线入口、搜索栏内放大镜+AI图标、空状态循环动画等前序改动",
+    "本次为本地版本 1.4.24（APK versionCode 28），网页端仍等最后统一同步",
 ]
 
 
