@@ -20,8 +20,10 @@ from version import APP_VERSION, APP_VERSION_CODE  # noqa: E402
 BASE = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com"
 RELEASES = ROOT / "mobile" / "releases"
 NOTES = [
-    "我方聊天气泡颜色改为用户截图采样的深灰 #2C2C2E（搭配 #F9FAFB 文字），对方气泡保持不变",
-    "本次为本地版本 1.4.46（APK versionCode 50），网页端仍等最后统一同步",
+    "新增虚拟交易代币『硬币』：users.coins 默认 1000，所有现有账号自动迁移增加 1000 硬币",
+    "个人中心统计新增『硬币』余额（与信誉并列，金棕色数字）；auth.me 返回 coins",
+    "虚拟购买『立即购买』确认框显示硬币余额；交易原子扣除买家硬币并打给卖家，余额不足 BAD 时不能购买",
+    "本次为本地版本 1.4.47（APK versionCode 51），网页端仍等最后统一同步",
 ]
 
 

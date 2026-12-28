@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash TEXT NOT NULL,
     nickname      TEXT NOT NULL,
     avatar        TEXT NOT NULL DEFAULT '',
+    coins         INTEGER NOT NULL DEFAULT 1000,
     created_at    TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
@@ -127,6 +128,9 @@ class Database:
             conn.execute("ALTER TABLE sessions ADD COLUMN expires_at TEXT")
         if not has_column("users", "avatar"):
             conn.execute("ALTER TABLE users ADD COLUMN avatar TEXT NOT NULL DEFAULT ''")
+        if not has_column("users", "coins"):
+            # 虚拟交易代币：老账号与所有新账号统一初始 1000 硬币
+            conn.execute("ALTER TABLE users ADD COLUMN coins INTEGER NOT NULL DEFAULT 1000")
         # 老库迁移：用户名统一成系统分配的数字 ID（从 100001 起，按原 id 顺序）
         rows = conn.execute("SELECT id, username FROM users ORDER BY id").fetchall()
         numeric = {str(r[1]) for r in rows if str(r[1]).isdigit()}

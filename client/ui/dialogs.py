@@ -794,7 +794,13 @@ class BuyDialog(QDialog):
         price = QLabel(fmt_price(self.product.get("price", 0)))
         price.setStyleSheet(f"color:{PRICE};font-size:24pt;font-weight:700;")
         root.addWidget(price)
-        method = QLabel("支付方式：模拟余额支付（虚拟支付，不会真实扣款）")
+        current_coins = (getattr(client, "user", None) or {}).get("coins")
+        if current_coins is None:
+            method_text = "支付方式：硬币余额（虚拟支付，不会真实扣款）"
+        else:
+            method_text = (f"支付方式：硬币余额（当前 {current_coins} 硬币；"
+                           "虚拟支付，不会真实扣款）")
+        method = QLabel(method_text)
         method.setWordWrap(True)
         method.setStyleSheet(f"color:{MUTED};font-size:10pt;")
         root.addWidget(method)

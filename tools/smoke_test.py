@@ -113,6 +113,9 @@ def run_checks(db):
     check("auth.me 返回自动计算的 0~100 信誉分",
           isinstance(me["stats"].get("credit"), int) and 0 <= me["stats"]["credit"] <= 100,
           me["stats"].get("credit"))
+    check("所有新账号初始硬币为 1000",
+          me["stats"].get("coins") == 1000 and me["user"].get("coins") == 1000,
+          me["stats"].get("coins"))
     tiny_avatar = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"avatar-test").decode("ascii")
     saved_avatar = c.call("auth.set_avatar", avatar=tiny_avatar)
     me_avatar = c.call("auth.me")
@@ -301,6 +304,8 @@ def run_checks(db):
         check("不能购买自己的商品", False)
     except Exception as exc:
         check("不能购买自己的商品", getattr(exc, "code", "") == "OWN_PRODUCT")
+    buyer_coins_before = other.call("auth.me")["stats"]["coins"]
+    seller_coins_before = c.call("auth.me")["stats"]["coins"]
     bought = other.call("trade.buy", product_id=buy_pid)
     buy_tid = int(bought.get("transaction_id") or 0)
     check("虚拟支付购买生成交易并标记售出",
@@ -310,11 +315,27 @@ def run_checks(db):
     check("虚拟购买进入买家的买入历史",
           bought_row.get("my_role") == "buyer" and bought_row.get("title") == "直接购买测试教材"
           and bought_row.get("price") == 15, bought_row)
+    buyer_coins_after = other.call("auth.me")["stats"]["coins"]
+    seller_coins_after = c.call("auth.me")["stats"]["coins"]
+    check("虚拟购买从买家扣除硬币并打给卖家",
+          buyer_coins_after == buyer_coins_before - 15
+          and seller_coins_after == seller_coins_before + 15,
+          (buyer_coins_before, buyer_coins_after, seller_coins_before, seller_coins_after))
     try:
         other.call("trade.buy", product_id=buy_pid)
         check("已售出商品不能重复购买", False)
     except Exception as exc:
         check("已售出商品不能重复购买", getattr(exc, "code", "") == "ALREADY_SOLD")
+    expensive = c.call("product.publish", title="硬币不足测试商品", description="硬币不足测试",
+                       price=5000, category="其他", condition="九成新")["product_id"]
+    try:
+        other.call("trade.buy", product_id=expensive)
+        check("硬币不足不能购买", False)
+    except Exception as exc:
+        check("硬币不足不能购买", getattr(exc, "code", "") == "INSUFFICIENT_COINS")
+    check("硬币不足时商品仍在售且余额不变",
+          c.call("product.get", product_id=expensive)["product"]["status"] == "on_sale"
+          and other.call("auth.me")["stats"]["coins"] == buyer_coins_after)
 
     admin.call("settings.save", enabled=False, clear_key=True)
     view2 = admin.call("settings.get")["ai"]

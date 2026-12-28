@@ -422,6 +422,7 @@ class MainWindow(QMainWindow):
 
         def ok(data):
             user = data.get("user") or {}
+            self.client.user = user
             self.profile.refresh(user, data.get("stats") or {}, self.meta.get("ai_ready", False))
 
         self.tasks.run(lambda: self.client.call("auth.me"), ok, lambda c, m: None)

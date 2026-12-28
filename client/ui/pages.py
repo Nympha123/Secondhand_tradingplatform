@@ -681,11 +681,13 @@ class ProfilePage(QWidget):
         for label, value in (("发布", stats.get("products", 0)),
                              ("收藏", stats.get("favorites", 0)),
                              ("收到留言", stats.get("messages", 0)),
-                             ("信誉", stats.get("credit", "—"))):
+                             ("信誉", stats.get("credit", "—")),
+                             ("硬币", stats.get("coins", "—"))):
             box = QVBoxLayout()
             box.setSpacing(0)
             num = QLabel(str(value))
-            num.setStyleSheet("font-size:18pt; font-weight:700;")
+            num.setStyleSheet("font-size:18pt; font-weight:700;"
+                              + (" color:#9A6A00;" if label == "硬币" else ""))
             num.setAlignment(Qt.AlignmentFlag.AlignCenter)
             cap = QLabel(label)
             cap.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
@@ -694,6 +696,8 @@ class ProfilePage(QWidget):
             box.addWidget(cap)
             holder = QWidget()
             holder.setLayout(box)
+            if label == "硬币":
+                holder.setToolTip("虚拟硬币，可用于购买商品")
             self.stats_layout.addWidget(holder)
 
     def _apply_avatar(self, avatar_b64, initial):

@@ -51,7 +51,17 @@ def _to_int(value, default: int, low: int, high: int) -> int:
 def _user_public(row) -> dict:
     return {"id": row["id"], "username": row["username"],
             "nickname": row["nickname"], "avatar": row["avatar"] or "",
+            "coins": _coin_view(row["coins"]),
             "created_at": row["created_at"]}
+
+
+def _coin_view(value):
+    """硬币余额展示：整数不显示小数点，保留两位小数兼容小数价格。"""
+    try:
+        number = float(value or 0)
+        return int(number) if number.is_integer() else round(number, 2)
+    except (TypeError, ValueError):
+        return 0
 
 
 def _check_image_b64(value) -> str:
@@ -225,6 +235,7 @@ class Service:
             "trades": self.db.query_one(
                 "SELECT COUNT(*) AS n FROM transactions WHERE buyer_id = ? OR seller_id = ?",
                 (user["id"], user["id"]))["n"],
+            "coins": _coin_view(user["coins"]),
         }
         ratings = self._received_ratings(user["id"])
         stats["rating_count"] = len(ratings)
@@ -740,6 +751,18 @@ class Service:
                 "UPDATE products SET status = 'sold' WHERE id = ? AND status = 'on_sale'", (pid,))
             if cur.rowcount != 1:
                 raise ApiError("ALREADY_SOLD", "手慢了，商品刚刚被其他人买走")
+            price = product["price"]
+            cur = conn.execute(
+                "UPDATE users SET coins = coins - ? WHERE id = ? AND coins >= ?",
+                (price, user["id"], price))
+            if cur.rowcount != 1:
+                balance = conn.execute("SELECT coins FROM users WHERE id = ?",
+                                       (user["id"],)).fetchone()[0]
+                raise ApiError(
+                    "INSUFFICIENT_COINS",
+                    f"硬币不足，需要 {_coin_view(price)} 硬币，当前 {_coin_view(balance)} 硬币")
+            conn.execute("UPDATE users SET coins = coins + ? WHERE id = ?",
+                         (price, product["seller_id"]))
             cur = conn.execute(
                 "INSERT INTO transactions(product_id, seller_id, buyer_id, title, price, thumb) "
                 "VALUES(?,?,?,?,?,?)",

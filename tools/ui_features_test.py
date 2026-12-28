@@ -296,6 +296,10 @@ def main():
         t.get("id") == buy_dialog.transaction_id and t.get("my_role") == "buyer"
         and t.get("title") == "立即购买测试耳机"
         for t in bob.call("trade.list")["items"]))
+    check("虚拟购买扣减买家硬币并打给卖家",
+          bob.call("auth.me")["stats"]["coins"] == 968
+          and client.call("auth.me")["stats"]["coins"] == 1032,
+          (bob.call("auth.me")["stats"]["coins"], client.call("auth.me")["stats"]["coins"]))
     buy_view.close()
     bob.close()
 
@@ -313,9 +317,11 @@ def main():
                 out[labels[1].text()] = labels[0].text()
         return out
 
-    check("个人中心显示发布/收藏/收到留言/信誉四项",
-          wait_until(lambda: set(stat_map()) >= {"发布", "收藏", "收到留言", "信誉"}),
+    check("个人中心显示发布/收藏/收到留言/信誉/硬币五项",
+          wait_until(lambda: set(stat_map()) >= {"发布", "收藏", "收到留言", "信誉", "硬币"}),
           stat_map())
+    check("个人中心硬币余额同步为 1032", wait_until(
+        lambda: stat_map().get("硬币") == "1032"), stat_map())
     check("信誉是自动计算的 0~100 数值",
           wait_until(lambda: stat_map().get("信誉", "").isdigit()
                      and 0 <= int(stat_map()["信誉"]) <= 100), stat_map())

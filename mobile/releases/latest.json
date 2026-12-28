@@ -1,31 +1,33 @@
 {
-  "version": "1.4.46",
-  "version_code": 50,
+  "version": "1.4.47",
+  "version_code": 51,
   "released_at": "2026-12-28",
   "notes": [
-    "我方聊天气泡颜色改为用户截图采样的深灰 #2C2C2E（搭配 #F9FAFB 文字），对方气泡保持不变",
-    "本次为本地版本 1.4.46（APK versionCode 50），网页端仍等最后统一同步"
+    "新增虚拟交易代币『硬币』：users.coins 默认 1000，所有现有账号自动迁移增加 1000 硬币",
+    "个人中心统计新增『硬币』余额（与信誉并列，金棕色数字）；auth.me 返回 coins",
+    "虚拟购买『立即购买』确认框显示硬币余额；交易原子扣除买家硬币并打给卖家，余额不足 BAD 时不能购买",
+    "本次为本地版本 1.4.47（APK versionCode 51），网页端仍等最后统一同步"
   ],
   "web_url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/",
   "web": {
-    "version": "1.4.46",
+    "version": "1.4.47",
     "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/"
   },
   "windows": {
-    "version": "1.4.46",
-    "version_code": 50,
-    "file": "CampusTrade-1.4.46-Windows.exe",
-    "size": 36085023,
-    "sha256": "daff4902aee87ccee7f2d0155247149c3b3fdf063b2574ffa03414093abdd0af",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.46-Windows.exe"
+    "version": "1.4.47",
+    "version_code": 51,
+    "file": "CampusTrade-1.4.47-Windows.exe",
+    "size": 36083571,
+    "sha256": "f1687ba041751329e8dd6341c39c1edb97faa5939f63de0937c104544e5c6802",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.47-Windows.exe"
   },
   "android": {
-    "version": "1.4.46",
-    "version_code": 50,
-    "file": "CampusTradeMobile-1.4.46.apk",
+    "version": "1.4.47",
+    "version_code": 51,
+    "file": "CampusTradeMobile-1.4.47.apk",
     "size": 533441,
-    "sha256": "a1668d5f492d020ddc599e8f33130ddfd92eaabb9ed0bfc1f1081e135db3a69d",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.46.apk"
+    "sha256": "a9c813af10b46c25d7143bc6f39957d6a609c86b286319709eb87cd0bc3ca3b0",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.47.apk"
   },
   "local": {
     "available": true,
