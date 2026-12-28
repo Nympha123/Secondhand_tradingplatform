@@ -210,3 +210,33 @@ body { background: #DDE1DB; }
 .est-box { background: #FFF9D6; border-color: #E5D36A; }
 .login-page .card, .login-page .brand-hero { border-radius: 4px; }
 .detail-cover { border-radius: 4px; }
+
+/* ---------- V1.4.52 移动端同步桌面端最新功能 ---------- */
+.status-tag { display: inline-block; padding: 0 5px; margin-right: 4px; border-radius: 3px;
+  color: #fff; font-size: 10px; font-weight: 700; line-height: 1.5; vertical-align: 1px; }
+.status-tag.on { background: #1E8E5A; }
+.status-tag.sold { background: #D94848; }
+.status-tag.reserved { background: #D98A1F; }
+.msg.mine { background: #2C2C2E; color: #F9FAFB; }
+.msg.mine .meta { color: rgba(255,255,255,.68); }
+.detail-actions { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+.detail-actions .btn { min-height: 36px; }
+.avatar { overflow: hidden; cursor: pointer; flex: 0 0 auto; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.user-head { display: flex; gap: 12px; align-items: center; }
+.trade-tabs { margin-bottom: 8px; }
+.trade-tabs button { border-bottom: 2px solid transparent; background: none; color: var(--muted); font-weight: 600; }
+.trade-tabs button.active { color: var(--text); border-bottom-color: var(--signal); }
+.trade-card { padding-bottom: 10px; }
+.trade-head { display: flex; gap: 10px; }
+.trade-thumb { width: 76px; height: 60px; object-fit: cover; border-radius: 4px; flex: 0 0 auto; background: var(--accent-soft); }
+.trade-info { flex: 1; min-width: 0; }
+.trade-title { font-weight: 700; font-size: 14px; line-height: 1.4; }
+.trade-meta { color: var(--muted); font-size: 11px; line-height: 1.7; }
+.trade-rate { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px;
+  padding-top: 8px; border-top: 1px solid var(--line); }
+.stars { display: inline-flex; gap: 1px; }
+.star { border: none; background: none; padding: 0 1px; font-size: 20px; line-height: 1;
+  color: #C9CEC9; cursor: pointer; }
+.star.on { color: #F0B400; }
+.star:disabled { cursor: default; opacity: 1; }

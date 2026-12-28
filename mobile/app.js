@@ -1,6 +1,6 @@
 'use strict';
 /* 校园易物 移动版/网页版：单页 H5，复用同一套后端 action（经 HTTP /api/<action>） */
-const WEB_VERSION = '1.4.52';
+const WEB_VERSION = '1.4.53';
 const CATEGORY_COLORS = {
   '教材书籍': ['#ECEFEB', '#181B1D'], '数码电子': ['#ECEFEB', '#181B1D'], '生活用品': ['#ECEFEB', '#181B1D'],
   '运动器材': ['#ECEFEB', '#181B1D'], '服饰鞋包': ['#ECEFEB', '#181B1D'], '乐器文娱': ['#ECEFEB', '#181B1D'],
@@ -31,6 +31,7 @@ const S = {
   inbox: [], stats: null, sentiment: null,
   latestManifest: null, updateNotified: false, mine: [], mineStatus: 'all',
   assistantMsgs: [], assistantProduct: null, assistantBusy: false,
+  trades: [], tradeMode: 'buy', tradeBusy: false,
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -165,6 +166,7 @@ function setTab(tab) {
   else if (tab === 'me') renderMe();
   else if (tab === 'detail') renderDetail();
   else if (tab === 'mine') renderMine();
+  else if (tab === 'trades') renderTrades();
   else if (tab === 'assistant') renderAssistant();
   else if (tab === 'settings') renderSettings();
 }
@@ -244,14 +246,15 @@ function cardHtml(p) {
   const col = CATEGORY_COLORS[p.category] || CATEGORY_COLORS['其他'];
   const cover = p.thumb ? `<img src="data:image/jpeg;base64,${p.thumb}" alt="">`
     : `<div class="mark" style="color:${col[1]}">${CATEGORY_MARKS[p.category] || '物'}</div>`;
-  const badge = p.status === 'reserved' ? '<span class="badge">已预订</span>'
-    : (p.status === 'sold' ? '<span class="badge sold">已售出</span>' : '');
+  const statusTag = p.status === 'sold' ? '<span class="status-tag sold">售空</span>'
+    : p.status === 'reserved' ? '<span class="status-tag reserved">已预订</span>'
+      : '<span class="status-tag on">在售</span>';
   return `<div class="pcard" data-id="${p.id}">
-    <div class="pcover" style="background:${col[0]}">${cover}${badge}
+    <div class="pcover" style="background:${col[0]}">${cover}
       <button class="heart ${p.favorited ? 'on' : ''}" data-fav="${p.id}">♥</button></div>
-    <div class="pbody"><div class="ptitle">${esc(p.title)}</div>
+    <div class="pbody"><div class="ptitle">${statusTag}${esc(p.title)}</div>
       <div class="pprice">¥ ${p.price}</div>
-      <div class="pmeta"><span>${esc(p.seller_nickname || '')}</span><span>${p.views || 0} 浏览</span></div></div>
+      <div class="pmeta"><span>${esc(p.seller_nickname || '')}</span><span>${p.views || 0} 浏览 · ${p.message_count || 0} 留言</span></div></div>
   </div>`;
 }
 function gridHtml(items) {
@@ -351,24 +354,25 @@ function renderDetail() {
   const col = CATEGORY_COLORS[p.category] || CATEGORY_COLORS['其他'];
   const cover = p.image ? `<img src="data:image/jpeg;base64,${p.image}" alt="">`
     : `<span class="mark" style="color:${col[1]}">${CATEGORY_MARKS[p.category] || '物'}</span>`;
-  const statusChip = p.status === 'reserved' ? '<span class="chip orange">已预订</span>'
-    : p.status === 'sold' ? '<span class="chip gray">已售出</span>' : '<span class="chip green">在售</span>';
   const nextMap = { on_sale: ['reserved', '标记已预订'], reserved: ['sold', '标记已售出'], sold: ['on_sale', '重新上架'] };
   const nxt = nextMap[p.status] || nextMap.on_sale;
+  const canBuy = !S.guest && !p.is_owner && p.status === 'on_sale';
   const msgs = S.guest ? '<div class="hint">👀 游客模式：登录后可查看留言并咨询卖家</div>'
     : S.detailMsgs.length ? S.detailMsgs.map(m => `
     <div class="msg ${m.mine ? 'mine' : 'other'}">${m.mine ? '' : `<div class="who">${esc(m.from_nickname)}</div>`}
       <div>${esc(m.content)}</div>
-      <div class="meta">${(() => { const t = (m.created_at || '').slice(5, 16); return esc(t + (m.sentiment ? ' · 情感：' + m.sentiment : '')); })()}</div></div>`).join('')
+      <div class="meta">${esc((m.created_at || '').slice(5, 16))}</div></div>`).join('')
     : '<div class="hint">' + (p.is_owner ? '还没有买家留言，有人咨询后可以在这里回复' : '还没有留言，来问问成色、配件或价格吧') + '</div>';
   $('#view').innerHTML = `
   <div class="topbar"><button class="back" id="backBtn">‹</button><div class="page-title" style="margin:0">商品详情</div></div>
   <div class="detail-cover" style="background:${col[0]}">${cover}</div>
-  <div class="detail-head"><h2 class="detail-title">${esc(p.title)}</h2>
-    <button class="btn small ghost" id="favBtn">${p.favorited ? '♥ 已收藏' : '♡ 收藏'}</button></div>
+  <div class="detail-head"><h2 class="detail-title">${esc(p.title)}</h2></div>
   <div style="margin-top:6px"><span class="price">¥ ${p.price}</span></div>
-  <div class="chips"><span class="chip">${esc(p.category)}</span><span class="chip">${esc(p.condition)}</span>${statusChip}
-     <span class="hint" style="margin-left:auto">${p.views} 次浏览</span></div>
+  <div class="hint" style="margin-top:2px">${p.views} 次浏览</div>
+  <div class="detail-actions">
+    ${canBuy ? '<button class="btn primary" id="buyBtn">立即购买</button>' : ''}
+    <button class="btn small ghost" id="favBtn">${p.favorited ? '♥ 已收藏' : '♡ 收藏'}</button>
+  </div>
   <div class="box"><h3>卖家 · ${esc(p.seller ? p.seller.nickname : '')}</h3><div class="hint">建议在图书馆、食堂等人多处当面交易，验货后再付款。</div>
     ${S.guest ? '' : '<button class="btn small ghost" id="aiBtn" style="margin-top:6px">🤖 问问 AI 客服</button>'}</div>
   <div class="box"><h3>商品描述</h3><div class="desc">${esc(p.description || '卖家没有填写描述。')}</div></div>
@@ -378,6 +382,7 @@ function renderDetail() {
       <button class="btn primary" id="sendBtn" ${p.is_owner && !S.detailMsgs.length ? 'disabled' : ''}>发送</button></div>`}</div>`;
   $('#backBtn').onclick = () => setTab('home');
   $('#favBtn').onclick = () => { if (S.guest) toast('游客模式仅可浏览，登录后可收藏'); else toggleFavorite(p.id); };
+  if ($('#buyBtn')) $('#buyBtn').onclick = () => buyNow(p);
   if ($('#aiBtn')) $('#aiBtn').onclick = () => openAssistant(p);
   if ($('#loginFromDetail')) $('#loginFromDetail').onclick = exitGuest;
   const ml = $('#msglist'); if (ml) ml.scrollTop = ml.scrollHeight;
@@ -385,6 +390,7 @@ function renderDetail() {
   if ($('#msgInput')) $('#msgInput').onkeydown = e => { if (e.key === 'Enter') sendMessage(); };
   if (p.is_owner) {
     $('#statusBtn').onclick = async () => {
+      if (nxt[0] === 'sold') { await sellWithBuyer(p); return; }
       try { const d = await api('product.set_status', { product_id: p.id, status: nxt[0] }); toast('状态已改为：' + d.status_text); openDetail(p.id); } catch (e) { toast(e.message); }
     };
     $('#delBtn').onclick = async () => {
@@ -393,12 +399,40 @@ function renderDetail() {
     };
   }
 }
+async function buyNow(p) {
+  try {
+    const me = await api('auth.me');
+    const coins = Number(me.stats && me.stats.coins) || 0;
+    const price = Number(p.price) || 0;
+    if (coins < price) { toast('硬币不足：需要 ' + price + '，当前 ' + coins + ' 硬币'); return; }
+    if (!confirm('确认购买「' + p.title + '」？\n将用硬币支付 ' + price + '（当前 ' + coins + ' 硬币，支付后 ' + (coins - price) + ' 硬币）')) return;
+    await api('trade.buy', { product_id: p.id });
+    toast('支付成功，交易已记录到交易历史');
+    await openDetail(p.id);
+  } catch (e) { toast(e.message); }
+}
+async function sellWithBuyer(p) {
+  try {
+    const d = await api('trade.candidates', { product_id: p.id });
+    const items = d.items || [];
+    const hint = items.length
+      ? items.map(x => `${x.id}  ${x.nickname} @${x.username}（留言 ${x.message_count} · 收藏 ${x.favorite_count}）`).join('\n')
+      : '暂无留言/收藏用户，请直接输入买家数字 ID';
+    const val = prompt('选择成交买家：输入买家数字 ID\n' + hint, items.length ? String(items[0].id) : '');
+    if (val === null) return;
+    const buyerId = parseInt(val.trim(), 10);
+    if (!buyerId) { toast('请输入买家数字 ID'); return; }
+    await api('trade.create', { product_id: p.id, buyer_id: buyerId });
+    toast('已成交，交易记录已生成');
+    await openDetail(p.id);
+  } catch (e) { toast(e.message); }
+}
 async function sendMessage() {
   const inp = $('#msgInput'); if (!inp) return; const content = inp.value.trim(); if (!content) return;
   inp.disabled = true; $('#sendBtn').disabled = true;
   try {
     const d = await api('message.send', { product_id: S.detailId, content });
-    inp.value = ''; toast('已发送' + (d.sentiment ? ' · 情感：' + d.sentiment.label : ''));
+    inp.value = ''; toast('已发送');
     await openDetail(S.detailId);
   } catch (e) { toast(e.message); inp.disabled = false; $('#sendBtn').disabled = false; }
 }
@@ -434,9 +468,10 @@ function renderAssistant() {
 }
 async function sendAssistant(question) {
   const q = (question || '').trim(); if (!q || S.assistantBusy) return;
+  const history = S.assistantMsgs.slice(-12).map(m => ({ role: m.mine ? 'user' : 'assistant', content: m.text }));
   S.assistantMsgs.push({ mine: true, text: q }); S.assistantBusy = true; renderAssistant();
   try {
-    const payload = { question: q };
+    const payload = { question: q, history };
     if (S.assistantProduct && S.assistantProduct.id) payload.product_id = S.assistantProduct.id;
     const d = await api('ai.chat', payload);
     S.assistantMsgs.push({ mine: false, name: 'AI 助手', text: d.answer || '' });
@@ -637,7 +672,7 @@ function renderGuestMe() {
   $('#view').innerHTML = `<div class="page-title">我的 <small>游客模式</small></div>
     <div class="card"><div style="display:flex;gap:12px;align-items:center"><div class="avatar">游</div>
       <div><div style="font-size:18px;font-weight:700">游客</div><div class="hint">仅可浏览商品、筛选、智能搜索与查看详情</div></div></div>
-      <div class="hint" style="margin-top:8px">登录后可使用：收藏、发布、留言咨询、我的发布、AI 客服、情感看板。</div>
+      <div class="hint" style="margin-top:8px">登录后可使用：收藏、发布、留言咨询、我的发布、交易历史、AI 客服。</div>
       <button class="btn primary block" id="guestLogin" style="margin-top:10px">登录 / 注册</button></div>
     <div class="box"><h3>下载客户端</h3><div class="dl-links"><span class="hint">正在获取最新版本…</span></div></div>`;
   $('#guestLogin').onclick = exitGuest;
@@ -650,27 +685,29 @@ async function renderMe() {
   $('#view').innerHTML = '<div class="page-title">我的</div><div id="mebox"><div class="state-box">加载中…</div></div>';
   try {
     const me = await api('auth.me');
-    const st = await api('stats.sentiment');
-    S.stats = me.stats || {}; S.sentiment = st;
-    const counts = st.counts || {}; const total = st.total || 0;
-    const colors = { '正面': '#12b76a', '中性': '#f79009', '负面': '#d92d20' };
-    const bars = ['正面', '中性', '负面'].map(k => {
-      const n = counts[k] || 0; const pct = total ? Math.round(n * 100 / total) : 0;
-      return `<div class="bar-row"><span class="bname">${k}</span><div class="bar"><i style="width:${pct}%;background:${colors[k]}"></i></div>
-        <span class="bnum">${n} 条 · ${pct}%</span></div>`;
-    }).join('');
+    S.stats = me.stats || {}; S.user = me.user || S.user; saveAuth();
+    const u = me.user || {};
+    const initial = esc((u.nickname || u.username || '?').slice(0, 1));
+    const avatar = u.avatar ? `<img src="data:image/jpeg;base64,${u.avatar}" alt="">` : initial;
+    const stats = [
+      ['发布', me.stats.products], ['收藏', me.stats.favorites], ['收到留言', me.stats.messages],
+      ['信誉', me.stats.credit], ['硬币', me.stats.coins],
+    ];
     $('#mebox').innerHTML = `
-      <div class="card"><div style="display:flex;gap:12px;align-items:center">
-        <div class="avatar">${esc((me.user.nickname || me.user.username || '?').slice(0, 1))}</div>
-        <div><div style="font-size:18px;font-weight:700">${esc(me.user.nickname)}</div>
-          <div class="hint">@${esc(me.user.username)} · 注册于 ${esc((me.user.created_at || '').slice(0, 10))}</div></div></div>
-        <div class="stats"><div><b>${me.stats.products}</b><span>发布</span></div><div><b>${me.stats.favorites}</b><span>收藏</span></div><div><b>${me.stats.messages}</b><span>收到留言</span></div></div>
+      <div class="card">
+        <div class="user-head">
+          <div class="avatar" id="avatarWrap" title="点击更换头像">${avatar}</div>
+          <input type="file" id="avatarFile" accept="image/*" style="display:none">
+          <div><div style="font-size:18px;font-weight:700">${esc(u.nickname)}</div>
+            <div class="hint">@${esc(u.username)} · 注册于 ${esc((u.created_at || '').slice(0, 10))}</div>
+            <div class="hint">点击头像可更换</div></div>
+        </div>
+        <div class="stats">${stats.map(([k, v]) => `<div><b${k === '硬币' ? ' style="color:#9A6A00"' : ''}>${v == null ? '—' : v}</b><span>${k}</span></div>`).join('')}</div>
       </div>
-      <div class="box"><h3>留言情感分布</h3>
-        ${total ? bars : '<div class="hint">还没有收到买家留言；有人咨询后这里会显示正 / 中 / 负占比。</div>'}</div>
       <div class="box"><h3>更多功能</h3>
         <div class="chips">
           <button class="chip action" id="toMine">📦 我的发布</button>
+          <button class="chip action" id="toTrades">🧾 交易历史</button>
           <button class="chip action" id="toAssistant">🤖 AI 客服</button>
           <button class="chip action" id="toSettings">⚙️ 设置 / 修改密码</button>
           <button class="chip action" id="checkUpdateBtn">🔄 检查更新</button>
@@ -680,16 +717,119 @@ async function renderMe() {
       <div class="box"><h3>下载客户端</h3><div class="dl-links" id="dlLinks2"><span class="hint">正在获取最新版本…</span></div></div>
       <div class="box"><h3>服务器</h3><div class="hint">${esc(apiBase())}</div>
         <button class="btn small danger" id="logoutBtn" style="margin-top:8px">退出登录</button></div>`;
+    $('#avatarWrap').onclick = () => $('#avatarFile').click();
+    $('#avatarFile').onchange = async ev => {
+      const f = ev.target.files[0]; if (!f) return;
+      try {
+        const b64 = await compressAvatar(f);
+        const d = await api('auth.set_avatar', { avatar: b64 });
+        S.user.avatar = d.avatar; saveAuth(); toast('头像已更新'); await renderMe();
+      } catch (e) { toast(e.message || '头像上传失败'); }
+    };
     $('#logoutBtn').onclick = async () => {
       try { await api('auth.logout'); } catch (e) {}
       S.token = ''; S.user = null; saveAuth(); S.tab = 'home'; S.latestManifest = null; renderLogin();
     };
     $('#toMine').onclick = () => { S.mine = []; S.tab = 'mine'; renderMine(); };
+    $('#toTrades').onclick = () => { S.tradeMode = 'buy'; setTab('trades'); };
     $('#toAssistant').onclick = () => openAssistant(null);
     $('#toSettings').onclick = () => { S.tab = 'settings'; renderSettings(); };
     $('#checkUpdateBtn').onclick = () => checkForUpdates(false);
     if (!S.latestManifest) loadManifest().then(renderDownloadLinks); else renderDownloadLinks();
   } catch (e) { $('#mebox').innerHTML = `<div class="state-box">${esc(e.message)}</div>`; }
+}
+
+/* ============================ 交易历史 / 五星评分 ============================ */
+async function renderTrades() {
+  $('#view').innerHTML = `
+    <div class="topbar"><button class="back" id="backBtn">‹</button><div class="page-title" style="margin:0">交易历史</div></div>
+    <div class="tabs trade-tabs">
+      <button id="tradeBuy" class="${S.tradeMode === 'buy' ? 'active' : ''}">我买到的</button>
+      <button id="tradeSell" class="${S.tradeMode === 'sell' ? 'active' : ''}">我卖出的</button>
+    </div>
+    <div class="hint" style="margin-bottom:8px">交易完成后可以给本次交易打 1–5 星，评分会计入对方的信誉值。</div>
+    <div id="tradeList"><div class="state-box">加载中…</div></div>`;
+  $('#backBtn').onclick = () => setTab('me');
+  $('#tradeBuy').onclick = () => { S.tradeMode = 'buy'; drawTrades(); };
+  $('#tradeSell').onclick = () => { S.tradeMode = 'sell'; drawTrades(); };
+  try {
+    const d = await api('trade.list');
+    S.trades = d.items || [];
+    const hasBuy = S.trades.some(t => t.my_role === 'buyer');
+    const hasSell = S.trades.some(t => t.my_role === 'seller');
+    if (S.tradeMode === 'buy' && !hasBuy && hasSell) S.tradeMode = 'sell';
+    else if (S.tradeMode === 'sell' && !hasSell && hasBuy) S.tradeMode = 'buy';
+    drawTrades();
+  } catch (e) { $('#tradeList').innerHTML = `<div class="state-box">${esc(e.message)}</div>`; }
+}
+function tradeStarsHtml(t) {
+  const mine = Number(t.my_rating) || 0;
+  return [1, 2, 3, 4, 5].map(s => `<button class="star ${s <= mine ? 'on' : ''}" data-id="${t.id}" data-score="${s}"${mine ? ' disabled' : ''}>★</button>`).join('');
+}
+function tradeCardHtml(t) {
+  const mine = Number(t.my_rating) || 0;
+  const other = Number(t.other_rating) || 0;
+  const isBuyer = t.my_role === 'buyer';
+  const friend = t.counterpart || {};
+  return `<div class="box trade-card">
+    <div class="trade-head">
+      ${t.thumb ? `<img class="trade-thumb" src="data:image/jpeg;base64,${t.thumb}" alt="">` : ''}
+      <div class="trade-info">
+        <div class="trade-title">${esc(t.title)} <span class="chip ${isBuyer ? 'green' : 'orange'}">${isBuyer ? '买入' : '卖出'}</span></div>
+        <div class="trade-meta">¥ ${t.price} · ${esc((t.created_at || '').slice(5, 16))}</div>
+        <div class="trade-meta">${isBuyer ? '卖家' : '买家'}：${esc(friend.nickname || '用户')} @${esc(friend.username || '')}</div>
+      </div>
+    </div>
+    <div class="trade-rate">
+      <span class="trade-meta">我的评分</span>
+      <span class="stars">${tradeStarsHtml(t)}</span>
+      ${mine ? `<span class="hint">已评 ${mine} 星</span>` : '<span class="hint">点击星星打分</span>'}
+      <span class="hint" style="margin-left:auto">对方评分：${other ? other + ' 星' : '尚未评分'}</span>
+    </div>
+  </div>`;
+}
+function drawTrades() {
+  const buyBtn = $('#tradeBuy'), sellBtn = $('#tradeSell');
+  if (buyBtn) buyBtn.classList.toggle('active', S.tradeMode === 'buy');
+  if (sellBtn) sellBtn.classList.toggle('active', S.tradeMode === 'sell');
+  const want = S.tradeMode === 'buy' ? 'buyer' : 'seller';
+  const items = S.trades.filter(t => t.my_role === want);
+  const box = $('#tradeList'); if (!box) return;
+  box.innerHTML = items.length ? items.map(tradeCardHtml).join('')
+    : `<div class="state-box">还没有${S.tradeMode === 'buy' ? '买入' : '卖出'}记录<br><span class="hint">卖家标记已售出/买家立即购买后会生成交易历史</span></div>`;
+  $$('#tradeList .star').forEach(b => {
+    if (b.disabled) return;
+    b.onclick = () => rateTrade(parseInt(b.dataset.id, 10), parseInt(b.dataset.score, 10));
+  });
+}
+async function rateTrade(id, score) {
+  if (S.tradeBusy) return;
+  S.tradeBusy = true;
+  try {
+    await api('trade.rate', { transaction_id: id, rating: score });
+    toast('评分成功');
+    await renderTrades();
+  } catch (e) { toast(e.message); }
+  S.tradeBusy = false;
+}
+function compressAvatar(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const side = Math.min(img.width, img.height);
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 256;
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, 256, 256);
+        g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
+        resolve(c.toDataURL('image/jpeg', 0.88).split(',')[1]);
+      };
+      img.onerror = reject; img.src = reader.result;
+    };
+    reader.onerror = reject; reader.readAsDataURL(file);
+  });
 }
 
 /* ============================ 我的发布 / 设置 ============================ */

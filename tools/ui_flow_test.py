@@ -212,6 +212,7 @@ def main():
     from config import save_config
     cfg = load_config()
     cfg["server"].update({"host": "127.0.0.1", "port": 8888})
+    cfg["client"] = {"host": "", "port": 8888}
     save_config(cfg)
 
     print(f"\n结果：{len(PASSED)} 通过 / {len(FAILED)} 失败")
