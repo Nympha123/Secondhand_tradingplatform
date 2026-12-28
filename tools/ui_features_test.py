@@ -87,7 +87,9 @@ def main():
     check("侧边栏 6 个导航", len(win.nav_buttons) == 6)
     check("搜索栏内合并放大镜与 AI 图标（AI 在右）",
           win.search.objectName() == "TopSearch"
-          and [a.text() for a in win.search.actions()] == ["AI 语义搜索", "搜索"]
+          and win.search.search_button.iconSize().width() == 24
+          and win.search.ai_button.iconSize().width() == 24
+          and win.search.search_button.x() < win.search.ai_button.x()
           and not any(b.text() == "AI 语义搜索" for b in win.findChildren(QPushButton)))
 
     print("\n[1] 首页排序与筛选弹层")

@@ -1,33 +1,33 @@
 {
-  "version": "1.4.25",
-  "version_code": 29,
+  "version": "1.4.26",
+  "version_code": 30,
   "released_at": "2026-12-28",
   "notes": [
-    "排序与筛选弹层去掉成色和价格区间输入；排序下拉移到分类下方（原成色/价格位置）",
-    "弹层去掉三个标题行：「排序与筛选」「排序」「分类」；只保留分类 chips、排序下拉和「应用」",
-    "保留排序+分类点击应用才生效；关闭/取消不改当前筛选",
-    "本次为本地版本 1.4.25（APK versionCode 29），网页端仍等最后统一同步"
+    "搜索栏内放大镜与 AI 图标由内置 QAction 改为栏内自绘按钮：图标 20→24px，并整体左移",
+    "图标右缘距搜索栏右边界约 12px（约为半个 24px 图标）；两图标之间约留 10px 视觉间距",
+    "点击放大镜普通搜索、点击 AI 图标语义搜索不变；悬停/按下浅灰圆底",
+    "本次为本地版本 1.4.26（APK versionCode 30），网页端仍等最后统一同步"
   ],
   "web_url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/",
   "web": {
-    "version": "1.4.25",
+    "version": "1.4.26",
     "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/"
   },
   "windows": {
-    "version": "1.4.25",
-    "version_code": 29,
-    "file": "CampusTrade-1.4.25-Windows.exe",
-    "size": 36027010,
-    "sha256": "e893e43691c4753a84598334e57d68b8431c510441765153314b4f97c8eafcca",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.25-Windows.exe"
+    "version": "1.4.26",
+    "version_code": 30,
+    "file": "CampusTrade-1.4.26-Windows.exe",
+    "size": 36025708,
+    "sha256": "2640bbbff212a846671b7387fc17c963de843733799f055c822c1c41527715f2",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.26-Windows.exe"
   },
   "android": {
-    "version": "1.4.25",
-    "version_code": 29,
-    "file": "CampusTradeMobile-1.4.25.apk",
+    "version": "1.4.26",
+    "version_code": 30,
+    "file": "CampusTradeMobile-1.4.26.apk",
     "size": 533441,
-    "sha256": "65b3c18f50c741ed0cbbd3bf946dda5a428c35555c52f740b54455742e42b368",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.25.apk"
+    "sha256": "16f9e0e4975b92df7a5c6dd3f987929dd4eb9780f6aba41c75c7d443e081a4fc",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.26.apk"
   },
   "local": {
     "available": true,

@@ -7,7 +7,7 @@ from PyQt6.QtCore import Qt, QSize, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QColor, QDesktopServices, QIcon
 from PyQt6.QtWidgets import (QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLineEdit,
                              QMainWindow, QMessageBox, QPushButton, QScrollArea, QStackedWidget,
-                             QVBoxLayout, QWidget)
+                             QToolButton, QVBoxLayout, QWidget)
 
 from client.browse_history import make_placeholder, record_view
 from client.ui.dialogs import AssistantDialog, DetailDialog, PublishDialog
@@ -79,6 +79,49 @@ def start_startup_update_check(parent, delay_ms=2500):
                          lambda code, message: None)
 
     QTimer.singleShot(delay_ms, run)
+
+class SearchBar(QLineEdit):
+    """顶部搜索栏：放大镜与 AI 图标用栏内自绘按钮，便于精确控制大小与右侧留白。"""
+
+    ICON_SIZE = 24
+    BUTTON_SIZE = 32
+    RIGHT_VISIBLE_GAP = 12  # 图标右缘到搜索栏右边界的距离 = 半个图标大小
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.search_button = QToolButton(self)
+        self.ai_button = QToolButton(self)
+        for button, icon_key, tip in (
+                (self.search_button, "search", "普通搜索"),
+                (self.ai_button, "ai", "AI 语义搜索")):
+            button.setIcon(QIcon(symbol(icon_key, self.ICON_SIZE)))
+            button.setIconSize(QSize(self.ICON_SIZE, self.ICON_SIZE))
+            button.setToolTip(tip)
+            button.setAccessibleName(tip)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            button.setAutoRaise(True)
+            button.setFixedSize(self.BUTTON_SIZE, self.BUTTON_SIZE)
+            button.setStyleSheet(
+                "QToolButton {background:transparent;border:none;padding:0;border-radius:16px;}"
+                "QToolButton:hover {background:#E4E9E3;}"
+                "QToolButton:pressed {background:#D9DFD8;}")
+        self._place_buttons()
+
+    def _place_buttons(self):
+        gap = self.RIGHT_VISIBLE_GAP - (self.BUTTON_SIZE - self.ICON_SIZE) // 2
+        ai_x = self.width() - gap - self.BUTTON_SIZE
+        search_x = ai_x - 2 - self.BUTTON_SIZE
+        y = (self.height() - self.BUTTON_SIZE) // 2
+        self.search_button.move(search_x, y)
+        self.ai_button.move(ai_x, y)
+        self.search_button.raise_()
+        self.ai_button.raise_()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._place_buttons()
+
 
 class MainWindow(QMainWindow):
     logged_out = pyqtSignal()
@@ -198,32 +241,22 @@ class MainWindow(QMainWindow):
         layout.addLayout(brand)
         layout.addSpacing(24)
 
-        self.search = QLineEdit()
+        self.search = SearchBar()
         self.search.setObjectName("TopSearch")
         self.search.setAccessibleName("搜索商品")
         self.search.setPlaceholderText("搜索商品…")
         self.search.setFixedHeight(44)
         self.search.setMinimumWidth(180)
-        # 参考新样式：圆角浅灰底搜索栏，放大镜图标放在栏内右侧；不再有独立的搜索按钮
+        # 参考新样式：圆角浅灰底搜索栏，放大镜+AI 图标放在栏内右侧
         self.search.setStyleSheet(
             "QLineEdit#TopSearch {"
             "background:#F1F3EF; border:1px solid #E3E7E2; border-radius:22px;"
-            "padding:0 74px 0 16px; font-size:11pt; color:#181B1D;"
+            "padding:0 82px 0 16px; font-size:11pt; color:#181B1D;"
             "selection-background-color:#181B1D; selection-color:white;"
             "placeholder-text-color:#79807C; }"
             "QLineEdit#TopSearch:hover {background:#ECEFEA; border-color:#D5DBD5;}")
-        # 搜索栏内右侧两个图标：放大镜在左、AI 图标在右
-        # （QLineEdit 的 trailing action 先添加的显示在更左侧）
-        self.ai_search_action = self.search.addAction(
-            QIcon(symbol("ai", 20)), QLineEdit.ActionPosition.TrailingPosition)
-        self.ai_search_action.setToolTip("AI 语义搜索")
-        self.ai_search_action.setText("AI 语义搜索")
-        self.ai_search_action.triggered.connect(self.do_semantic_search)
-        self.search_action = self.search.addAction(
-            QIcon(symbol("search", 20)), QLineEdit.ActionPosition.TrailingPosition)
-        self.search_action.setToolTip("普通搜索")
-        self.search_action.setText("搜索")
-        self.search_action.triggered.connect(self.do_search)
+        self.search.search_button.clicked.connect(self.do_search)
+        self.search.ai_button.clicked.connect(self.do_semantic_search)
         self.search.returnPressed.connect(self.do_search)
         layout.addWidget(self.search, 1)
 
