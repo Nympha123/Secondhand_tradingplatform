@@ -207,6 +207,22 @@ class HomePage(QWidget):
         head.addSpacing(8)
         head.addWidget(self.subtitle)
         head.addStretch(1)
+        # 刷新当前搜索结果（放在排序筛选图标左侧）
+        self.refresh_btn = QPushButton()
+        self.refresh_btn.setObjectName("RefreshButton")
+        self.refresh_btn.setFixedSize(42, 38)
+        self.refresh_btn.setIcon(QIcon(symbol("刷新", 24)))
+        self.refresh_btn.setIconSize(QSize(24, 24))
+        self.refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.refresh_btn.setToolTip("刷新")
+        self.refresh_btn.setAccessibleName("刷新")
+        self.refresh_btn.setStyleSheet(
+            "QPushButton {background:transparent;border:none;padding:0;}"
+            "QPushButton:hover {background:#ECEFEA;border:none;border-radius:5px;}"
+            "QPushButton:pressed {background:#E2E5E1;border:none;border-radius:5px;}")
+        self.refresh_btn.clicked.connect(self.reload)
+        head.addWidget(self.refresh_btn)
+        head.addSpacing(4)
         # 排序与筛选合并为一个三横线图标入口（点击打开同一个弹层）
         self.sort_filter_btn = QPushButton()
         self.sort_filter_btn.setObjectName("SortFilterButton")

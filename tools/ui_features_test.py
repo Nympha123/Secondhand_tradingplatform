@@ -101,6 +101,11 @@ def main():
           and win.search.ai_button.iconSize().width() == 24
           and win.search.search_button.x() < win.search.ai_button.x()
           and not any(b.text() == "AI 语义搜索" for b in win.findChildren(QPushButton)))
+    check("首页右侧刷新图标位于排序筛选图标左侧",
+          win.home.refresh_btn.isVisible()
+          and win.home.refresh_btn.x() < win.home.sort_filter_btn.x()
+          and win.home.refresh_btn.y() == win.home.sort_filter_btn.y()
+          and win.home.refresh_btn.width() == win.home.sort_filter_btn.width())
 
     print("\n[1] 首页排序与筛选弹层")
     fd = win.home.filter_dialog
