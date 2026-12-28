@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import (QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLi
                              QMainWindow, QMessageBox, QPushButton, QScrollArea, QStackedWidget,
                              QVBoxLayout, QWidget)
 
+from client.browse_history import make_placeholder, record_view
 from client.ui.dialogs import AssistantDialog, DetailDialog, PublishDialog
 from client.ui.pages import (FavoritesPage, HomePage, MessagesPage, MyProductsPage,
                              ProfilePage, SettingsPage)
@@ -99,6 +100,7 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(1000, 610)
         self.resize(min(1320, space.width()-24), min(860, space.height()-56))
         self._build()
+        self._refresh_search_placeholder()
         self._load_meta()
         self._refresh_profile()
         self.home.reload()
@@ -198,7 +200,7 @@ class MainWindow(QMainWindow):
 
         self.search = QLineEdit()
         self.search.setAccessibleName("搜索商品")
-        self.search.setPlaceholderText("搜索教材、数码、生活用品…（回车搜索）")
+        self.search.setPlaceholderText("搜索商品…")
         self.search.setFixedHeight(38)
         self.search.setMinimumWidth(180)
         self.search.addAction(QIcon(symbol("search")), QLineEdit.ActionPosition.LeadingPosition)
@@ -412,6 +414,14 @@ class MainWindow(QMainWindow):
         self._refresh_profile()
 
     # ------------------------------------------------------------------ 搜索
+    def _history_key(self):
+        user = self.client.user or {}
+        return str(user.get("username") or "guest")
+
+    def _refresh_search_placeholder(self):
+        """搜索框占位提示：从近期浏览记录的标签里随机选一个关键词。"""
+        self.search.setPlaceholderText(make_placeholder(self._history_key()))
+
     def do_search(self):
         keyword = self.search.text().strip()
         self.switch_page(0)
@@ -433,6 +443,10 @@ class MainWindow(QMainWindow):
         dialog = DetailDialog(self.client, product_id, self)
         dialog.changed.connect(self.refresh_all)
         dialog.exec()
+        # 详情成功加载后记入本机近期浏览，并随机换一个来自浏览标签的占位关键词
+        if isinstance(dialog.product, dict) and dialog.product.get("title"):
+            record_view(self._history_key(), dialog.product)
+            self._refresh_search_placeholder()
         self._refresh_unread()
 
     def open_publish(self):

@@ -20,9 +20,10 @@ from version import APP_VERSION, APP_VERSION_CODE  # noqa: E402
 BASE = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com"
 RELEASES = ROOT / "mobile" / "releases"
 NOTES = [
-    "登录页：去掉插画左下角的黄色横条；版本号改到白色表单区右下角，格式为 V 1.4.11 后接黄色细竖线",
-    "保留启动自动更新检测一次、小易 icon 头像/动态追问/悬浮入口、首页排除本人、点线背景、筛选合并、数字 ID 等前序改动",
-    "本次为本地版本 1.4.11（APK versionCode 15），网页端仍等最后统一同步",
+    "搜索框占位改为来自近期浏览记录：每次浏览详情后记录标签，搜索框随机显示「搜索「关键词」…」；无记录时常用词兜底",
+    "浏览记录按账号保存在本机 data/browse_history.json（最多 12 条，去重并最近优先），不保存图片或描述",
+    "保留登录页版本号+黄色竖线、启动自动更新一次、小易 icon 头像/动态追问/悬浮入口、首页排除本人、点线背景、筛选合并、数字 ID 等前序改动",
+    "本次为本地版本 1.4.12（APK versionCode 16），网页端仍等最后统一同步",
 ]
 
 
