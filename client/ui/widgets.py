@@ -1,5 +1,6 @@
 """可复用的界面组件：商品卡片、网格、空状态、聊天气泡、轻提示。"""
 import base64
+import html
 
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPen, QPixmap
@@ -151,17 +152,6 @@ class ProductCard(QFrame):
             cover_layout.addWidget(caption)
             cover_layout.addStretch()
 
-        status_text = product.get("status_text", "")
-        if status_text in ("已预订", "已售出"):
-            sb, sf = status_chip(status_text)
-            badge = QLabel(status_text)
-            badge.setStyleSheet(
-                f"background:{sb}; color:{sf}; border-radius:3px; padding:2px 8px; font-size:10pt;")
-            badge.setParent(cover)
-            badge.adjustSize()
-            badge.move(8, 8)
-            badge.raise_()
-
         self.heart = QPushButton()
         self.heart.setProperty("role", "heart")
         self.heart.setCheckable(True)
@@ -176,8 +166,19 @@ class ProductCard(QFrame):
         root.addWidget(cover)
         root.addWidget(hdivider())
 
-        title = QLabel(product.get("title", ""))
-        title.setToolTip(title.text())
+        title_text = product.get("title", "")
+        # 参考「包邮」高亮标签：在商品名前用彩色底标签标识状态（在售绿 / 售空红 / 已预订橙）
+        status_tags = {"on_sale": ("在售", "#1E8E5A"),
+                       "reserved": ("已预订", "#D98A1F"),
+                       "sold": ("售空", "#D94848")}
+        tag_label, tag_bg = status_tags.get(str(product.get("status") or "on_sale"), ("", ""))
+        safe_title = html.escape(title_text)
+        if tag_label:
+            safe_title = (f'<span style="background-color:{tag_bg};color:#FFFFFF;font-size:8.5pt;">'
+                          f'&nbsp;{tag_label}&nbsp;</span>&nbsp;' + safe_title)
+        title = QLabel(safe_title)
+        title.setTextFormat(Qt.TextFormat.RichText)
+        title.setToolTip(title_text)
         title.setWordWrap(True)
         title.setFixedHeight(42)
         title.setStyleSheet("font-weight:600; font-size:10.5pt; background:transparent;")

@@ -20,10 +20,9 @@ from version import APP_VERSION, APP_VERSION_CODE  # noqa: E402
 BASE = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com"
 RELEASES = ROOT / "mobile" / "releases"
 NOTES = [
-    "小易客服支持多轮上下文：前端携带最近12条 user/assistant 历史，服务端清洗后按顺序交给模型；模型回答已能记住上一轮内容",
-    "AI 系统提示明确要求结合上下文理解指代/省略/追问；本地离线兜底也会回看上一轮对话",
-    "已用真实 DeepSeek 验证：问到『我刚才说想买什么？』能正确回答之前的护眼台灯；mock 测试验证历史消息确已进入上游请求",
-    "本次为本地版本 1.4.35（APK versionCode 39），网页端仍等最后统一同步",
+    "商品卡片标题前新增内联状态标签：在售绿底白字、售空红底白字、已预订橙底白字；参考包邮高亮样式",
+    "去掉原来盖在图片左上角的预订/售出徽章，改为商品名前富文本标签；标题仍可换行、爱心仍在标题行右侧",
+    "本次为本地版本 1.4.36（APK versionCode 40），网页端仍等最后统一同步",
 ]
 
 
