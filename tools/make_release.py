@@ -20,9 +20,10 @@ from version import APP_VERSION, APP_VERSION_CODE  # noqa: E402
 BASE = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com"
 RELEASES = ROOT / "mobile" / "releases"
 NOTES = [
-    "商品网格自适应：列数按可用宽度四舍五入到最接近248px卡宽，再均摊卡片宽度铺满整行；全屏不再右侧大空隙",
-    "卡片宽度可在约220–274px间自适应，图片跟随卡片宽度裁切；1000px窗口现在3列、1536px全屏5列",
-    "本次为本地版本 1.4.34（APK versionCode 38），网页端仍等最后统一同步",
+    "小易客服支持多轮上下文：前端携带最近12条 user/assistant 历史，服务端清洗后按顺序交给模型；模型回答已能记住上一轮内容",
+    "AI 系统提示明确要求结合上下文理解指代/省略/追问；本地离线兜底也会回看上一轮对话",
+    "已用真实 DeepSeek 验证：问到『我刚才说想买什么？』能正确回答之前的护眼台灯；mock 测试验证历史消息确已进入上游请求",
+    "本次为本地版本 1.4.35（APK versionCode 39），网页端仍等最后统一同步",
 ]
 
 

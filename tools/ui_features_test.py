@@ -170,6 +170,10 @@ def main():
     win.assistant.ask("可以退货吗")
     check("小易页面能收到回答", wait_until(
         lambda: win.assistant.chat_layout.count() >= before_ask + 2))
+    check("小易页面保留多轮上下文历史",
+          len(win.assistant._history) >= 2
+          and win.assistant._history[-2].get("role") == "user"
+          and win.assistant._history[-1].get("role") == "assistant")
     check("小易页面推荐追问随对话变化", any(
         "退" in b.text() or "凭证" in b.text() for b in win.assistant._suggestion_buttons))
     win.switch_page(0)

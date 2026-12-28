@@ -1,32 +1,33 @@
 {
-  "version": "1.4.34",
-  "version_code": 38,
+  "version": "1.4.35",
+  "version_code": 39,
   "released_at": "2026-12-28",
   "notes": [
-    "商品网格自适应：列数按可用宽度四舍五入到最接近248px卡宽，再均摊卡片宽度铺满整行；全屏不再右侧大空隙",
-    "卡片宽度可在约220–274px间自适应，图片跟随卡片宽度裁切；1000px窗口现在3列、1536px全屏5列",
-    "本次为本地版本 1.4.34（APK versionCode 38），网页端仍等最后统一同步"
+    "小易客服支持多轮上下文：前端携带最近12条 user/assistant 历史，服务端清洗后按顺序交给模型；模型回答已能记住上一轮内容",
+    "AI 系统提示明确要求结合上下文理解指代/省略/追问；本地离线兜底也会回看上一轮对话",
+    "已用真实 DeepSeek 验证：问到『我刚才说想买什么？』能正确回答之前的护眼台灯；mock 测试验证历史消息确已进入上游请求",
+    "本次为本地版本 1.4.35（APK versionCode 39），网页端仍等最后统一同步"
   ],
   "web_url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/",
   "web": {
-    "version": "1.4.34",
+    "version": "1.4.35",
     "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/"
   },
   "windows": {
-    "version": "1.4.34",
-    "version_code": 38,
-    "file": "CampusTrade-1.4.34-Windows.exe",
-    "size": 36030330,
-    "sha256": "fa2c174956b2e01a1bbe7a7e23ef33cd14da5904b6f3c5eba33b7c5a27486f0b",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.34-Windows.exe"
+    "version": "1.4.35",
+    "version_code": 39,
+    "file": "CampusTrade-1.4.35-Windows.exe",
+    "size": 36029953,
+    "sha256": "f1239e9c63d512e4decaebeb558625a5857f2ea70e2abdee1816912d0d1fe191",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.35-Windows.exe"
   },
   "android": {
-    "version": "1.4.34",
-    "version_code": 38,
-    "file": "CampusTradeMobile-1.4.34.apk",
+    "version": "1.4.35",
+    "version_code": 39,
+    "file": "CampusTradeMobile-1.4.35.apk",
     "size": 533441,
-    "sha256": "d1e62250a628c2fb7b82e104c9095e4e9d1f974c7aa163a05738f24af560a239",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.34.apk"
+    "sha256": "3741fbeea465ff5eec700b3d60795440da7bf0d0d93dd469dd379ad234e29b01",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.35.apk"
   },
   "local": {
     "available": true,

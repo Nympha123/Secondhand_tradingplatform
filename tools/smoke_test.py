@@ -17,7 +17,7 @@ from server.net import TradeServer  # noqa: E402
 from server.seed import seed_if_empty  # noqa: E402
 from server.service import Service  # noqa: E402
 from server.settings import SettingsStore  # noqa: E402
-from tools.ai_route_check import MockModel  # noqa: E402
+from tools.ai_route_check import SEEN, MockModel  # noqa: E402
 
 PORT = 18888
 MOCK_PORT = 18081
@@ -217,6 +217,21 @@ def run_checks(db):
     tested = admin.call("settings.test", base_url=f"http://127.0.0.1:{MOCK_PORT}/v1",
                         model="mock-chat", api_key="sk-mock-123456")
     check("测试连接返回延迟", tested["ok"] and tested["latency_ms"] >= 0, tested)
+    seen_before = len(SEEN)
+    ctx = admin.call("ai.chat", question="那可以当面交易吗？", history=[
+        {"role": "user", "content": "这个价格能便宜吗？"},
+        {"role": "assistant", "content": "价格由卖家决定，可以礼貌协商。"},
+    ])
+    ctx_msgs = SEEN[-1]["body"].get("messages", []) if len(SEEN) > seen_before else []
+    check("AI 客服把多轮历史传给模型",
+          ctx.get("source") == "ai"
+          and any(m.get("role") == "assistant" and "价格由卖家决定" in str(m.get("content", ""))
+                  for m in ctx_msgs)
+          and any(m.get("role") == "user" and "这个价格能便宜吗" in str(m.get("content", ""))
+                  for m in ctx_msgs)
+          and any(m.get("role") == "user" and "那可以当面交易吗" in str(m.get("content", ""))
+                  for m in ctx_msgs),
+          [(m.get("role"), str(m.get("content", ""))[:24]) for m in ctx_msgs])
     admin.call("settings.save", enabled=False, clear_key=True)
     view2 = admin.call("settings.get")["ai"]
     check("关闭后回到本地兜底", view2["has_key"] is False)

@@ -821,6 +821,7 @@ class AssistantPage(QWidget):
         self._suggestion_topic = None
         self._last_question = ""
         self._suggestion_buttons = []
+        self._history = []
         self._build()
         greeting = ("你好，我是小易，校园易物的 AI 助手。交易流程、商品情况、售后规则都可以问我～")
         if self.product.get("title"):
@@ -887,14 +888,18 @@ class AssistantPage(QWidget):
 
     def ask(self, question: str):
         question = (question or "").strip()
-        if not question:
+        if not question or not self.send_btn.isEnabled():
             return
         self._last_question = question
+        # 把之前的多轮对话带给模型，模型才能理解“那这个呢 / 刚才说的”之类追问
+        history = list(self._history[-12:])
+        self._history.append({"role": "user", "content": question})
+        self._history = self._history[-12:]
         self.input.clear()
         self._add_bubble(question, mine=True)
         self.send_btn.setEnabled(False)
         self.send_btn.setText("…")
-        payload = {"question": question}
+        payload = {"question": question, "history": history}
         if self.product.get("id"):
             payload["product_id"] = self.product["id"]
         self.tasks.run(lambda: self.client.call("ai.chat", **payload),
@@ -904,12 +909,17 @@ class AssistantPage(QWidget):
         self.send_btn.setEnabled(True)
         self.send_btn.setText("发送")
         answer = data.get("answer", "")
+        self._history.append({"role": "assistant", "content": answer})
+        self._history = self._history[-12:]
         self._add_bubble(answer, mine=False, name="小易")
         self._update_suggestions(self._last_question, answer)
 
     def _on_error(self, code, message):
         self.send_btn.setEnabled(True)
         self.send_btn.setText("发送")
+        # 没拿到回答的这一轮不留在上下文里（否则下一轮会带着失败的问题）
+        if self._history and self._history[-1].get("role") == "user":
+            self._history.pop()
         self._add_bubble(message, mine=False, name="小易")
         self._update_suggestions(self._last_question, message)
 

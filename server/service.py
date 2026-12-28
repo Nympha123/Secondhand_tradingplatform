@@ -633,7 +633,18 @@ class Service:
                                   (pid,))
             if p:
                 context = f"{p['title']}，{p['condition']}，{p['price']:g} 元，分类{p['category']}"
-        answer, source = self.ai.answer_question(question, context)
+        # 多轮上下文：前端带入最近对话，只接受 user/assistant 两种角色并截断长度
+        history = []
+        raw_history = d.get("history")
+        if isinstance(raw_history, list):
+            for item in raw_history[-12:]:
+                if not isinstance(item, dict):
+                    continue
+                role = str(item.get("role") or "").strip()
+                content = str(item.get("content") or "").strip()
+                if role in ("user", "assistant") and content:
+                    history.append({"role": role, "content": content[:1200]})
+        answer, source = self.ai.answer_question(question, context, history=history)
         return {"answer": answer, "source": source}
 
     def ai_sentiment(self, ctx, d):

@@ -109,31 +109,39 @@ class AIClient:
         )
 
     # ------------------------------------------------------------- 智能客服
-    def answer_question(self, question, context=""):
+    def answer_question(self, question, context="", history=None):
         system = (
-            "你是校园二手交易平台的客服助手，语气礼貌简洁，回答控制在 120 字以内。"
+            "你是校园易物平台的客服助手「小易」，语气礼貌简洁，回答控制在 150 字以内。"
+            "请结合前面的多轮对话理解用户的指代、省略和追问，不要重复询问用户已经说过的信息，"
+            "也要顺着已确认的话题继续回答。"
             "平台规则：校内当面交易，验货后付款；不支持快递发货；发布商品免费；"
             "交易纠纷请先与卖家协商，协商不成可联系管理员；平台不收取任何中介费。"
         )
-        prompt = question if not context else f"商品信息：{context}\n用户问题：{question}"
-        text = self._chat(
-            [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
-            temperature=0.3,
-            max_tokens=400,
-        )
+        messages = [{"role": "system", "content": system}]
+        if context:
+            messages.append({"role": "system", "content": f"当前商品信息：{context}"})
+        for item in (history or []):
+            if not isinstance(item, dict):
+                continue
+            role = str(item.get("role") or "")
+            content = str(item.get("content") or "").strip()
+            if role in ("user", "assistant") and content:
+                messages.append({"role": role, "content": content[:1200]})
+        messages.append({"role": "user", "content": question})
+        text = self._chat(messages, temperature=0.3, max_tokens=500)
         if text:
             return self._clean(text), "ai"
-        return self._local_answer(question), "local"
+        return self._local_answer(question, context=context, history=history), "local"
 
     @staticmethod
-    def _local_answer(question):
+    def _local_answer(question, context="", history=None):
         q = question or ""
         rules = [
             (("退货", "退款", "退换"), "二手商品一经当面验货成交，原则上不支持无理由退货；"
                                      "如果实物与描述明显不符，请保留聊天记录并联系管理员协助处理。"),
             (("面交", "在哪", "地点", "交易", "见面"), "推荐在图书馆、食堂、宿舍楼下等人流较多的地方当面交易，"
                                                     "验货无误后再付款，尽量避免夜间单独见面。"),
-            (("便宜", "优惠", "刀", "降价"), "价格由卖家自主设置，你可以直接在商品详情页留言或私信卖家商量，"
+            (("便宜", "优惠", "刀", "降价", "价格", "多少钱"), "价格由卖家自主设置，你可以直接在商品详情页留言或私信卖家商量，"
                                           "礼貌说明心理价位成功率更高。"),
             (("快递", "邮寄", "发货"), "平台目前只支持校内当面交易，不提供快递发货服务，这样能避免运输损坏和纠纷。"),
             (("支付", "付款", "转账"), "建议当面验货后使用微信或支付宝转账，不要提前付款，也不要脱离平台私下大额交易。"),
@@ -145,6 +153,17 @@ class AIClient:
         for keys, answer in rules:
             if any(k in q for k in keys):
                 return answer
+        # 离线兜底也尽量理解“那这个呢？”之类的省略追问：回看最近的对话找主题
+        for item in reversed(history or []):
+            if not isinstance(item, dict):
+                continue
+            previous = str(item.get("content") or "")
+            for keys, answer in rules:
+                if any(k in previous for k in keys):
+                    return "顺着刚才的话题：" + answer
+        if context:
+            return (f"这件商品的信息是：{context}。关于成色、配件或交易方式的具体问题，"
+                    "可以在商品详情页给卖家留言确认。")
         return ("这个问题我记下了。你可以先在商品详情页给卖家留言，也可以联系管理员；"
                 "如果是交易流程问题，建议优先选择校内当面交易、验货后付款。")
 
