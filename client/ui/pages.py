@@ -1188,9 +1188,6 @@ class SettingsPage(QWidget):
 
         title = SectionTitle("设置")
         root.addWidget(title)
-        sub = QLabel("在这里配置大模型接口，保存后在程序内直接生效，不需要改配置文件或重启服务器")
-        sub.setObjectName("Muted")
-        root.addWidget(sub)
 
         card = QFrame()
         card.setObjectName("Panel")
@@ -1208,12 +1205,6 @@ class SettingsPage(QWidget):
         head.addWidget(self.state_chip)
         head.addStretch(1)
         layout.addLayout(head)
-
-        desc = QLabel("配置后，商品描述生成、智能客服、语义搜索重排、评论情感分析都会调用真实模型；"
-                      "关闭开关或留空 Key 时自动回退到本地实现，功能不受影响。")
-        desc.setWordWrap(True)
-        desc.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
-        layout.addWidget(desc)
 
         form = QGridLayout()
         form.setHorizontalSpacing(14)
