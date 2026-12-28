@@ -1,33 +1,33 @@
 {
-  "version": "1.4.18",
-  "version_code": 22,
+  "version": "1.4.19",
+  "version_code": 23,
   "released_at": "2026-12-28",
   "notes": [
-    "登录页：白色区右下角 V 1.4.18 + 黄色竖线再往右下移动（绝对定位，靠右22px、底部16px）",
-    "同步把插画右下角 / 127.0.0.1.8888 的基线高度移到 622（与版本号底部大致齐平）",
-    "保留固定服务器连接、去掉服务器输入框等前序改动",
-    "本次为本地版本 1.4.18（APK versionCode 22），网页端仍等最后统一同步"
+    "首页：排序下拉和筛选按钮合并为一个深色方形三横线图标入口（48×38，悬停变深），点击打开「排序与筛选」弹层",
+    "弹层新增排序选择（最新发布/价格低到高/价格高到低/浏览最多），与分类、成色、价格一起点击应用才生效；直接关闭不修改排序或筛选",
+    "保留登录页右下角对齐、商品卡片重排、个人中心信誉分、近期浏览随机搜索关键词、登录页版本+黄色竖线、启动自动更新一次、小易 icon 头像/动态追问/悬浮入口、首页排除本人、点线背景、数字 ID 等前序改动",
+    "本次为本地版本 1.4.19（APK versionCode 23），网页端仍等最后统一同步"
   ],
   "web_url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/",
   "web": {
-    "version": "1.4.18",
+    "version": "1.4.19",
     "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/"
   },
   "windows": {
-    "version": "1.4.18",
-    "version_code": 22,
-    "file": "CampusTrade-1.4.18-Windows.exe",
-    "size": 36026619,
-    "sha256": "79c6160c10718a3244d2e95a077f43eb754f4ee6aa41c31908daa365753e39f3",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.18-Windows.exe"
+    "version": "1.4.19",
+    "version_code": 23,
+    "file": "CampusTrade-1.4.19-Windows.exe",
+    "size": 36027303,
+    "sha256": "2bde2fe2db6bf07f80a81c4661c1959d14f6a835d4a142592b1b6defb095e366",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.19-Windows.exe"
   },
   "android": {
-    "version": "1.4.18",
-    "version_code": 22,
-    "file": "CampusTradeMobile-1.4.18.apk",
+    "version": "1.4.19",
+    "version_code": 23,
+    "file": "CampusTradeMobile-1.4.19.apk",
     "size": 533441,
-    "sha256": "273b81cc2ee31b3383336d7a2d17338ffb1541b7efa7897245607964fd67f9d9",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.18.apk"
+    "sha256": "b0c53eee017e2334dd1ec82cd2c072529f9f7307077f4fa9e055c40901cb4c88",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.19.apk"
   },
   "local": {
     "available": true,

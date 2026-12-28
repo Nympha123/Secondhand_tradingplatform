@@ -108,6 +108,24 @@ def main():
     check("关闭筛选不点应用不改当前条件",
           win.home.category == "全部" and win.home.condition == ""
           and win.home.min_price is None and win.home.max_price is None)
+    check("首页排序与筛选合并为三横线图标入口",
+          win.home.sort_filter_btn.isVisible()
+          and not hasattr(win.home, "filter_btn")
+          and win.home.sort_box.window() is fd
+          and not win.home.sort_filter_btn.icon().isNull())
+    fd.sync_from_home()
+    fd.sort_box.setCurrentIndex(fd.sort_box.findData("price_asc"))
+    fd.apply_btn.click()
+    check("在排序筛选弹层点应用会同时改排序", wait_until(
+        lambda: win.home.sort == "price_asc"
+        and len(win.home.result.grid._products) > 1
+        and all(win.home.result.grid._products[i]["price"]
+                <= win.home.result.grid._products[i + 1]["price"]
+                for i in range(len(win.home.result.grid._products) - 1))))
+    fd.sync_from_home()
+    fd.sort_box.setCurrentIndex(fd.sort_box.findData("new"))
+    fd.apply_btn.click()
+    wait(400)
 
     print("\n[2] 发布 + 图片 + 估价")
     dialog = PublishDialog(client, win.meta, win)

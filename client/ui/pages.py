@@ -1,12 +1,13 @@
 """主窗口内的页面：首页、收藏、我的发布、个人中心、设置。"""
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import Qt, QSize, pyqtSignal
+from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QFrame, QGridLayout, QHBoxLayout,
                              QLabel, QLineEdit, QMessageBox, QPushButton,
                              QScrollArea, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
 from client.ui.tasks import TaskRunner
 from client.ui.theme import ACCENT, DANGER, MUTED, SUCCESS
-from client.ui.visual import ActionButton, DotField, SectionTitle, FavoriteOrbit
+from client.ui.visual import ActionButton, DotField, SectionTitle, FavoriteOrbit, symbol
 from client.ui.widgets import Combo, EmptyState, ProductGrid, fmt_price, hdivider, short_time
 
 
@@ -59,24 +60,35 @@ class ResultArea(QWidget):
 
 
 class FilterDialog(QDialog):
-    """首页筛选弹层：分类 + 成色 + 价格区间，合并成一个「筛选」按钮。"""
+    """首页排序与筛选弹层：排序 + 分类 + 成色 + 价格区间，合并成一个图标入口。"""
 
     CATEGORIES = ["全部", "教材书籍", "数码电子", "生活用品", "运动器材", "服饰鞋包", "乐器文娱", "其他"]
     CONDITIONS = ["全新", "九成新", "八成新", "七成新", "有使用痕迹"]
+    SORTS = [("最新发布", "new"), ("价格从低到高", "price_asc"),
+             ("价格从高到低", "price_desc"), ("浏览最多", "views_desc")]
 
     def __init__(self, home):
         super().__init__(home)
         self.home = home
-        self.setWindowTitle("筛选")
+        self.setWindowTitle("排序与筛选")
         self.setModal(True)
         self.setFixedWidth(390)
         self.dot_field = DotField(self)
         root = QVBoxLayout(self)
         root.setContentsMargins(22, 18, 22, 18)
         root.setSpacing(10)
-        title = QLabel("筛选")
+        title = QLabel("排序与筛选")
         title.setObjectName("H2")
         root.addWidget(title)
+
+        sort_label = QLabel("排序")
+        sort_label.setStyleSheet("font-weight:600;")
+        root.addWidget(sort_label)
+        self.sort_box = Combo()
+        for label, value in self.SORTS:
+            self.sort_box.addItem(label, value)
+        self.sort_box.setFixedWidth(180)
+        root.addWidget(self.sort_box, 0, Qt.AlignmentFlag.AlignLeft)
 
         cat_label = QLabel("分类")
         cat_label.setStyleSheet("font-weight:600;")
@@ -141,6 +153,8 @@ class FilterDialog(QDialog):
         root.addLayout(buttons)
 
     def sync_from_home(self):
+        sort_idx = self.sort_box.findData(self.home.sort)
+        self.sort_box.setCurrentIndex(sort_idx if sort_idx >= 0 else 0)
         for btn in self.chip_group.buttons():
             btn.setChecked(btn.text() == self.home.category)
         idx = self.cond_filter.findText(self.home.condition or "全部")
@@ -175,6 +189,7 @@ class HomePage(QWidget):
         self.filter_dialog = FilterDialog(self)
         # 测试/旧代码兼容的别名：筛选控件现在都在弹层里
         self.chip_group = self.filter_dialog.chip_group
+        self.sort_box = self.filter_dialog.sort_box
         self.cond_filter = self.filter_dialog.cond_filter
         self.min_price_input = self.filter_dialog.min_price_input
         self.max_price_input = self.filter_dialog.max_price_input
@@ -196,20 +211,21 @@ class HomePage(QWidget):
         head.addSpacing(8)
         head.addWidget(self.subtitle)
         head.addStretch(1)
-        self.sort_box = Combo()
-        self.sort_box.addItem("最新发布", "new")
-        self.sort_box.addItem("价格从低到高", "price_asc")
-        self.sort_box.addItem("价格从高到低", "price_desc")
-        self.sort_box.addItem("浏览最多", "views_desc")
-        self.sort_box.setFixedWidth(150)
-        self.sort_box.currentIndexChanged.connect(self._on_sort)
-        head.addWidget(self.sort_box)
-        self.filter_btn = QPushButton("筛选")
-        self.filter_btn.setProperty("role", "ghost")
-        self.filter_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.filter_btn.setFixedWidth(112)
-        self.filter_btn.clicked.connect(self._open_filters)
-        head.addWidget(self.filter_btn)
+        # 排序与筛选合并为一个三横线图标入口（点击打开同一个弹层）
+        self.sort_filter_btn = QPushButton()
+        self.sort_filter_btn.setObjectName("SortFilterButton")
+        self.sort_filter_btn.setFixedSize(48, 38)
+        self.sort_filter_btn.setIcon(QIcon(symbol("排序筛选", 26, "#FFFFFF", True)))
+        self.sort_filter_btn.setIconSize(QSize(26, 26))
+        self.sort_filter_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.sort_filter_btn.setToolTip("排序与筛选")
+        self.sort_filter_btn.setAccessibleName("排序与筛选")
+        self.sort_filter_btn.setStyleSheet(
+            "QPushButton {background:#3D4553;border:1px solid #3D4553;border-radius:4px;padding:0;}"
+            "QPushButton:hover {background:#181B1D;border-color:#181B1D;}"
+            "QPushButton:pressed {background:#181B1D;border-color:#181B1D;}")
+        self.sort_filter_btn.clicked.connect(self._open_filters)
+        head.addWidget(self.sort_filter_btn)
         root.addLayout(head)
 
 
@@ -238,7 +254,8 @@ class HomePage(QWidget):
             active += 1
         if self.min_price is not None or self.max_price is not None:
             active += 1
-        self.filter_btn.setText(f"筛选 · {active}" if active else "筛选")
+        self.sort_filter_btn.setToolTip(
+            f"排序与筛选 · 已启用 {active} 项筛选" if active else "排序与筛选")
 
     def _on_sort(self):
         self.sort = self.sort_box.currentData()
@@ -293,6 +310,9 @@ class HomePage(QWidget):
         self.category = checked.text() if checked else "全部"
         cond = self.cond_filter.currentText()
         self.condition = "" if cond == "全部" else cond
+        sort_value = self.sort_box.currentData()
+        if sort_value:
+            self.sort = sort_value
         self.semantic = False
         self.reload()
         return True
