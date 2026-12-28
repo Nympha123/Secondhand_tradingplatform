@@ -20,8 +20,9 @@ from version import APP_VERSION, APP_VERSION_CODE  # noqa: E402
 BASE = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com"
 RELEASES = ROOT / "mobile" / "releases"
 NOTES = [
-    "商品卡片收藏爱心去掉外框：透明背景、无边框；hover 与已收藏状态也不再出现方块，只保留心形图标",
-    "保留小易独立页面等前序改动；本次为本地版本 1.4.31（APK versionCode 35），网页端仍等最后统一同步",
+    "侧栏显示顺序调整：小易移到首页和我的收藏之间（首页 → 小易 → 我的收藏 → 我的发布 → 我的消息 → 个人中心 → 设置）",
+    "页面索引保持不变（小易仍索引6），既有页面跳转/测试兼容；仅侧栏显示顺序改变",
+    "本次为本地版本 1.4.32（APK versionCode 36），网页端仍等最后统一同步",
 ]
 
 

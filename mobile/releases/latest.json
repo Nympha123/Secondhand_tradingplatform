@@ -1,31 +1,32 @@
 {
-  "version": "1.4.31",
-  "version_code": 35,
+  "version": "1.4.32",
+  "version_code": 36,
   "released_at": "2026-12-28",
   "notes": [
-    "商品卡片收藏爱心去掉外框：透明背景、无边框；hover 与已收藏状态也不再出现方块，只保留心形图标",
-    "保留小易独立页面等前序改动；本次为本地版本 1.4.31（APK versionCode 35），网页端仍等最后统一同步"
+    "侧栏显示顺序调整：小易移到首页和我的收藏之间（首页 → 小易 → 我的收藏 → 我的发布 → 我的消息 → 个人中心 → 设置）",
+    "页面索引保持不变（小易仍索引6），既有页面跳转/测试兼容；仅侧栏显示顺序改变",
+    "本次为本地版本 1.4.32（APK versionCode 36），网页端仍等最后统一同步"
   ],
   "web_url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/",
   "web": {
-    "version": "1.4.31",
+    "version": "1.4.32",
     "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/"
   },
   "windows": {
-    "version": "1.4.31",
-    "version_code": 35,
-    "file": "CampusTrade-1.4.31-Windows.exe",
-    "size": 36027776,
-    "sha256": "e83fa8f0e76b8892b27abfbd1aba2f053e10f84de82e368a16339b13b4bd13b7",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.31-Windows.exe"
+    "version": "1.4.32",
+    "version_code": 36,
+    "file": "CampusTrade-1.4.32-Windows.exe",
+    "size": 36027898,
+    "sha256": "61024810620be570b433378dfe68991d8cfe5692ecd01f07b24063e98b20e163",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.32-Windows.exe"
   },
   "android": {
-    "version": "1.4.31",
-    "version_code": 35,
-    "file": "CampusTradeMobile-1.4.31.apk",
+    "version": "1.4.32",
+    "version_code": 36,
+    "file": "CampusTradeMobile-1.4.32.apk",
     "size": 533441,
-    "sha256": "1a74809abdd1391a5c029216c80fd56dc42dbcb61b3d98166579cbce15e16be6",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.31.apk"
+    "sha256": "1cf2a7dc36a4153effc95b72119e7d22da5e324b27b680e22d00d081ba628fa8",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.32.apk"
   },
   "local": {
     "available": true,

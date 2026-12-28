@@ -22,6 +22,9 @@ from client.ui.widgets import Toast, hdivider
 NAV_ITEMS = ["首页", "我的收藏", "我的发布", "我的消息", "个人中心", "设置", "小易"]
 NAV_ICON_KEYS = {"小易": "AI 客服"}
 PAGE_HOME, PAGE_FAVORITES, PAGE_MINE, PAGE_MESSAGES, PAGE_PROFILE, PAGE_SETTINGS, PAGE_ASSISTANT = range(7)
+# 侧栏显示顺序：小易放在首页和我的收藏之间（页面索引保持不变，避免影响既有跳转）
+NAV_ORDER = [PAGE_HOME, PAGE_ASSISTANT, PAGE_FAVORITES, PAGE_MINE, PAGE_MESSAGES,
+             PAGE_PROFILE, PAGE_SETTINGS]
 
 
 
@@ -134,7 +137,7 @@ class MainWindow(QMainWindow):
         self.tasks = TaskRunner(self)
         self.meta = {"categories": [], "conditions": [], "ai_ready": False}
         self.pages = []
-        self.nav_buttons = []
+        self.nav_buttons = [None] * len(NAV_ITEMS)
         self.unread = 0
         self._unread_busy = False
 
@@ -272,18 +275,19 @@ class MainWindow(QMainWindow):
         layout.addWidget(hdivider())
         layout.addSpacing(8)
 
-        for index, label in enumerate(NAV_ITEMS):
+        for index in NAV_ORDER:
+            label = NAV_ITEMS[index]
             btn = QPushButton(f"    {label}")
             btn.setProperty("role", "nav")
-            btn.setProperty("active", index == 0)
+            btn.setProperty("active", index == PAGE_HOME)
             btn.setCheckable(True)
-            btn.setChecked(index == 0)
+            btn.setChecked(index == PAGE_HOME)
             button_icon(btn, NAV_ICON_KEYS.get(label, label))
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.setFixedHeight(44)
             btn.clicked.connect(lambda _, i=index: self.switch_page(i))
             layout.addWidget(btn)
-            self.nav_buttons.append(btn)
+            self.nav_buttons[index] = btn
             if self.is_guest and index != PAGE_HOME:
                 btn.setEnabled(False)
                 btn.setToolTip("游客模式仅支持浏览，登录后可使用该功能")
