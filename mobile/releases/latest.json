@@ -1,32 +1,33 @@
 {
-  "version": "1.4.24",
-  "version_code": 28,
+  "version": "1.4.25",
+  "version_code": 29,
   "released_at": "2026-12-28",
   "notes": [
-    "登录插画右下角服务器标签：/ 改成黄色（SIGNAL #FFE329），字号 15 并加粗；127.0.0.1.8888 仍为浅灰 12px",
-    "保留收藏爱心移到标题行、线框三横线入口、搜索栏内放大镜+AI图标、空状态循环动画等前序改动",
-    "本次为本地版本 1.4.24（APK versionCode 28），网页端仍等最后统一同步"
+    "排序与筛选弹层去掉成色和价格区间输入；排序下拉移到分类下方（原成色/价格位置）",
+    "弹层去掉三个标题行：「排序与筛选」「排序」「分类」；只保留分类 chips、排序下拉和「应用」",
+    "保留排序+分类点击应用才生效；关闭/取消不改当前筛选",
+    "本次为本地版本 1.4.25（APK versionCode 29），网页端仍等最后统一同步"
   ],
   "web_url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/",
   "web": {
-    "version": "1.4.24",
+    "version": "1.4.25",
     "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/"
   },
   "windows": {
-    "version": "1.4.24",
-    "version_code": 28,
-    "file": "CampusTrade-1.4.24-Windows.exe",
-    "size": 36028296,
-    "sha256": "2ee24620a1b99f4ea86893be5e22d616c4ffd04d669a64952058cb8792f4800f",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.24-Windows.exe"
+    "version": "1.4.25",
+    "version_code": 29,
+    "file": "CampusTrade-1.4.25-Windows.exe",
+    "size": 36027010,
+    "sha256": "e893e43691c4753a84598334e57d68b8431c510441765153314b4f97c8eafcca",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.25-Windows.exe"
   },
   "android": {
-    "version": "1.4.24",
-    "version_code": 28,
-    "file": "CampusTradeMobile-1.4.24.apk",
+    "version": "1.4.25",
+    "version_code": 29,
+    "file": "CampusTradeMobile-1.4.25.apk",
     "size": 533441,
-    "sha256": "f5cbcfdcd2835ac72f76b1c1ef1affc6e69a4c96f4ccaefb5c4dc8de85c44962",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.24.apk"
+    "sha256": "65b3c18f50c741ed0cbbd3bf946dda5a428c35555c52f740b54455742e42b368",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.25.apk"
   },
   "local": {
     "available": true,

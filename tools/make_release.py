@@ -20,9 +20,10 @@ from version import APP_VERSION, APP_VERSION_CODE  # noqa: E402
 BASE = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com"
 RELEASES = ROOT / "mobile" / "releases"
 NOTES = [
-    "登录插画右下角服务器标签：/ 改成黄色（SIGNAL #FFE329），字号 15 并加粗；127.0.0.1.8888 仍为浅灰 12px",
-    "保留收藏爱心移到标题行、线框三横线入口、搜索栏内放大镜+AI图标、空状态循环动画等前序改动",
-    "本次为本地版本 1.4.24（APK versionCode 28），网页端仍等最后统一同步",
+    "排序与筛选弹层去掉成色和价格区间输入；排序下拉移到分类下方（原成色/价格位置）",
+    "弹层去掉三个标题行：「排序与筛选」「排序」「分类」；只保留分类 chips、排序下拉和「应用」",
+    "保留排序+分类点击应用才生效；关闭/取消不改当前筛选",
+    "本次为本地版本 1.4.25（APK versionCode 29），网页端仍等最后统一同步",
 ]
 
 

@@ -90,28 +90,28 @@ def main():
           and [a.text() for a in win.search.actions()] == ["AI 语义搜索", "搜索"]
           and not any(b.text() == "AI 语义搜索" for b in win.findChildren(QPushButton)))
 
-    print("\n[1] 首页筛选")
-    win.home.cond_filter.setCurrentText("九成新")
-    win.home.min_price_input.setText("30")
-    win.home.max_price_input.setText("200")
-    win.home._apply_filters()
-    check("成色+价格筛选生效", wait_until(
-        lambda: win.home.result.grid._products and
-        all(30 <= p["price"] <= 200 and p["condition"] == "九成新" for p in win.home.result.grid._products)))
-    win.home._clear_filters()
-    check("清空条件恢复本人以外的列表", wait_until(lambda: len(win.home.result.grid._products) == 8))
+    print("\n[1] 首页排序与筛选弹层")
     fd = win.home.filter_dialog
     fd.sync_from_home()
     check("筛选弹层无清空条件且按钮为应用",
           not hasattr(fd, "clear_btn") and not hasattr(win.home, "clear_filter_btn")
           and fd.apply_btn.text() == "应用", fd.apply_btn.text())
+    check("弹层去掉成色/价格输入及三个标题行",
+          all(not hasattr(fd, a) for a in ("cond_filter", "min_price_input", "max_price_input"))
+          and all(not hasattr(win.home, a) for a in ("cond_filter", "min_price_input", "max_price_input"))
+          and not any(t in ("排序与筛选", "排序", "分类")
+                      for t in [l.text() for l in fd.findChildren(QLabel)]),
+          [l.text() for l in fd.findChildren(QLabel)])
+    fd.show()
+    app.processEvents()
+    check("排序下拉放在分类下方、成色价格原位置",
+          fd.sort_box.geometry().top() > fd.chip_group.buttons()[0].geometry().bottom())
     fd.chip_group.buttons()[1].click()
-    fd.cond_filter.setCurrentText("全新")
-    fd.min_price_input.setText("10")
+    fd.sort_box.setCurrentIndex(fd.sort_box.findData("price_desc"))
     fd.reject()
+    app.processEvents()
     check("关闭筛选不点应用不改当前条件",
-          win.home.category == "全部" and win.home.condition == ""
-          and win.home.min_price is None and win.home.max_price is None)
+          win.home.category == "全部" and win.home.sort == "new")
     check("首页排序与筛选合并为三横线图标入口",
           win.home.sort_filter_btn.isVisible()
           and not hasattr(win.home, "filter_btn")
@@ -127,9 +127,19 @@ def main():
                 <= win.home.result.grid._products[i + 1]["price"]
                 for i in range(len(win.home.result.grid._products) - 1))))
     fd.sync_from_home()
+    fd.chip_group.buttons()[1].click()
+    fd.apply_btn.click()
+    check("在排序筛选弹层点应用可分类筛选", wait_until(
+        lambda: win.home.category == "教材书籍"
+        and win.home.result.grid._products
+        and all(p["category"] == "教材书籍" for p in win.home.result.grid._products)))
+    fd.sync_from_home()
+    fd.chip_group.buttons()[0].click()
     fd.sort_box.setCurrentIndex(fd.sort_box.findData("new"))
     fd.apply_btn.click()
-    wait(400)
+    check("切回全部分类并恢复本人以外 8 件", wait_until(
+        lambda: win.home.category == "全部" and win.home.sort == "new"
+        and len(win.home.result.grid._products) == 8))
 
     print("\n[2] 发布 + 图片 + 估价")
     dialog = PublishDialog(client, win.meta, win)
