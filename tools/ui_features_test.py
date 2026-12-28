@@ -82,7 +82,7 @@ def main():
     client.user = data["user"]
     win = MainWindow(client)
     win.show()
-    check("首页加载 12 件", wait_until(lambda: len(win.home.result.grid._products) == 12))
+    check("首页加载本人以外的 8 件", wait_until(lambda: len(win.home.result.grid._products) == 8))
     check("导航新增我的消息", win.nav_buttons[3].text().strip() == "我的消息")
     check("侧边栏 6 个导航", len(win.nav_buttons) == 6)
 
@@ -95,7 +95,7 @@ def main():
         lambda: win.home.result.grid._products and
         all(30 <= p["price"] <= 200 and p["condition"] == "九成新" for p in win.home.result.grid._products)))
     win.home._clear_filters()
-    check("清空条件恢复全部", wait_until(lambda: len(win.home.result.grid._products) == 12))
+    check("清空条件恢复本人以外的列表", wait_until(lambda: len(win.home.result.grid._products) == 8))
 
     print("\n[2] 发布 + 图片 + 估价")
     dialog = PublishDialog(client, win.meta, win)
@@ -121,8 +121,11 @@ def main():
 
     print("\n[3] 卡片与详情显示图片/状态")
     win.home.reload()
-    check("列表返回缩略图", wait_until(lambda: any(
-        p["id"] == pid and p.get("has_image") for p in win.home.result.grid._products)))
+    wait(600)
+    check("首页不显示本人新发布的商品", all(p["id"] != pid for p in win.home.result.grid._products))
+    mine_row = next((p for p in client.call("product.mine")["items"] if p["id"] == pid), None)
+    check("我的发布仍能看到，且返回缩略图", bool(mine_row and mine_row.get("has_image")
+                                             and mine_row.get("thumb")))
     img_label = None
     for lp in win.home.result.grid.findChildren(QLabel):
         if lp.pixmap() is not None and not lp.pixmap().isNull() and lp.width() == 224:

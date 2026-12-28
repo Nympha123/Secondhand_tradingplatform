@@ -238,6 +238,11 @@ class Service:
         if max_price is not None:
             where.append("p.price <= ?")
             params.append(max_price)
+        # 登录用户逛首页时不看自己发布的商品（游客、收藏、我的发布等不受影响）
+        user = ctx.get("user")
+        if user:
+            where.append("p.seller_id != ?")
+            params.append(user["id"])
         return self._page_products(ctx, where, params, d)
 
     def _page_products(self, ctx, where, params, d):
@@ -479,6 +484,10 @@ class Service:
         keywords = str(intent.get("keywords") or "").strip() or query
         where = ["p.status != 'sold'"]
         params = []
+        user = ctx.get("user")
+        if user:
+            where.append("p.seller_id != ?")
+            params.append(user["id"])
         where.append(self._keyword_clause(keywords, params))
         if intent.get("category"):
             where.append("p.category = ?")

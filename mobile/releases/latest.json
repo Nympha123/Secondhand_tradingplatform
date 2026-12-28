@@ -1,34 +1,33 @@
 {
-  "version": "1.4.6",
-  "version_code": 10,
+  "version": "1.4.7",
+  "version_code": 11,
   "released_at": "2026-12-28",
   "notes": [
-    "主内容区与各弹窗的纯色底新增极简点线动画：仅浅灰半透明点与细线，缓慢漂移；减少动态效果时静态",
-    "首页分类、成色、价格筛选合并为右上角「筛选」按钮，与排序并列；弹层内选择分类/成色/价格后应用",
-    "首页与我的消息页去掉刷新按钮",
-    "其余功能与界面不变：数字 ID、游客模式、详情对齐、演示商品配图、下载中心、自动更新",
-    "本次为本地版本 1.4.6（APK versionCode 10），待最后统一同步网页端"
+    "首页不再显示本人发布的商品（登录用户列表中排除 seller_id=自己；游客仍可看到全部；我的发布/收藏/详情不受影响）",
+    "语义搜索同样排除本人发布的商品",
+    "保留极简点线背景、首页筛选合并按钮、去掉刷新按钮、数字 ID 等前序改动",
+    "本次为本地版本 1.4.7（APK versionCode 11），网页端仍等最后统一同步"
   ],
   "web_url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/",
   "web": {
-    "version": "1.4.6",
+    "version": "1.4.7",
     "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/"
   },
   "windows": {
-    "version": "1.4.6",
-    "version_code": 10,
-    "file": "CampusTrade-1.4.6-Windows.exe",
-    "size": 36020311,
-    "sha256": "f47fcca8d1a510900f00f5d314025c822b266fca53130af7169e100e4b2f8140",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.6-Windows.exe"
+    "version": "1.4.7",
+    "version_code": 11,
+    "file": "CampusTrade-1.4.7-Windows.exe",
+    "size": 36020087,
+    "sha256": "183c1e8cc26f4901e6f9e5355313a37e34ef969475e9f64d9d79b3a4c29e6cc0",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.7-Windows.exe"
   },
   "android": {
-    "version": "1.4.6",
-    "version_code": 10,
-    "file": "CampusTradeMobile-1.4.6.apk",
+    "version": "1.4.7",
+    "version_code": 11,
+    "file": "CampusTradeMobile-1.4.7.apk",
     "size": 533441,
-    "sha256": "4130e00c979b046bb6e09c139f6019374e27b53747aa0db2c03ffed02294e7d4",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.6.apk"
+    "sha256": "f6c903fcf6616723d71d25529363dfe04d1feaf61a6fb5575cdd8cf6d6227995",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.7.apk"
   },
   "local": {
     "available": true,
