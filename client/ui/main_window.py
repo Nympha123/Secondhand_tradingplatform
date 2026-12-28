@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit,
                              QToolButton, QVBoxLayout, QWidget)
 
 from client.browse_history import make_placeholder, record_view
-from client.ui.dialogs import AssistantPage, DetailDialog, PublishDialog
+from client.ui.dialogs import AssistantPage, DetailPage, PublishDialog
 from client.ui.pages import (FavoritesPage, HomePage, MessagesPage, MyProductsPage,
                              ProfilePage, SettingsPage)
 from client.ui.tasks import TaskRunner
@@ -22,6 +22,7 @@ from client.ui.widgets import Toast, hdivider
 NAV_ITEMS = ["首页", "我的收藏", "我的发布", "我的消息", "个人中心", "设置", "小易"]
 NAV_ICON_KEYS = {"小易": "AI 客服"}
 PAGE_HOME, PAGE_FAVORITES, PAGE_MINE, PAGE_MESSAGES, PAGE_PROFILE, PAGE_SETTINGS, PAGE_ASSISTANT = range(7)
+PAGE_DETAIL = 7  # 商品详情独立页面（不在侧栏显示，由商品卡片/小易进入）
 # 侧栏显示顺序：小易放在首页和我的收藏之间（页面索引保持不变，避免影响既有跳转）
 NAV_ORDER = [PAGE_HOME, PAGE_ASSISTANT, PAGE_FAVORITES, PAGE_MINE, PAGE_MESSAGES,
              PAGE_PROFILE, PAGE_SETTINGS]
@@ -140,6 +141,7 @@ class MainWindow(QMainWindow):
         self.nav_buttons = [None] * len(NAV_ITEMS)
         self.unread = 0
         self._unread_busy = False
+        self._detail_return_index = PAGE_HOME
 
         from version import APP_VERSION
         self.setWindowTitle(f"校园易物 · 校园二手交易平台 v{APP_VERSION}")
@@ -327,8 +329,10 @@ class MainWindow(QMainWindow):
         settings_scroll.setWidget(self.settings)
         # 小易 AI 客服：独立页面，与首页/我的消息同级
         self.assistant = AssistantPage(self.client)
+        # 商品详情：独立页面，从商品卡片/小易进入时替换主内容区
+        self.detail = DetailPage(self.client)
         self.pages = [self.home, self.favorites, self.my_products, self.messages,
-                      profile_scroll, settings_scroll, self.assistant]
+                      profile_scroll, settings_scroll, self.assistant, self.detail]
         for page in self.pages:
             self.stack.addWidget(page)
 
@@ -342,6 +346,10 @@ class MainWindow(QMainWindow):
         self.profile.product_clicked.connect(self.open_detail)
         self.profile.show_all_requested.connect(lambda: self.switch_page(PAGE_MINE))
         self.settings.changed.connect(self._on_settings_changed)
+        self.assistant.product_requested.connect(self.open_detail)
+        self.detail.changed.connect(self.refresh_all)
+        self.detail.back_requested.connect(self._leave_detail)
+        self.detail.loaded.connect(self._on_detail_loaded)
 
         self.signal_line = PageSignal(wrapper)
         layout.addWidget(self.stack)
@@ -349,7 +357,8 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ 导航
     def switch_page(self, index: int):
-        if self.is_guest and index != PAGE_HOME:
+        # 游客可以浏览商品详情页（但仍不能进入收藏/发布/消息/设置等）
+        if self.is_guest and index not in (PAGE_HOME, PAGE_DETAIL):
             self.toast.show_text("游客模式仅支持浏览商品，登录后可使用该功能")
             return
         if index != self.stack.currentIndex():
@@ -443,14 +452,24 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ 商品
     def open_detail(self, product_id: int):
-        dialog = DetailDialog(self.client, product_id, self)
-        dialog.changed.connect(self.refresh_all)
-        dialog.exec()
-        # 详情成功加载后记入本机近期浏览，并随机换一个来自浏览标签的占位关键词
-        if isinstance(dialog.product, dict) and dialog.product.get("title"):
-            record_view(self._history_key(), dialog.product)
-            self._refresh_search_placeholder()
+        current = self.stack.currentIndex()
+        if current != PAGE_DETAIL:
+            self._detail_return_index = current
+        self.detail.show_product(product_id)
+        self.switch_page(PAGE_DETAIL)
         self._refresh_unread()
+
+    def _leave_detail(self):
+        target = self._detail_return_index
+        if target == PAGE_DETAIL or not (0 <= target < self.stack.count()):
+            target = PAGE_HOME
+        self.switch_page(target)
+
+    def _on_detail_loaded(self, product):
+        # 详情成功加载后记入本机近期浏览，并随机换一个来自浏览标签的占位关键词
+        if isinstance(product, dict) and product.get("title"):
+            record_view(self._history_key(), product)
+            self._refresh_search_placeholder()
 
     def open_publish(self):
         if self.is_guest:

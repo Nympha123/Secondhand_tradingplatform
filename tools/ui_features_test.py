@@ -210,17 +210,23 @@ def main():
             break
     check("卡片渲染缩略图", img_label is not None)
 
-    detail = DetailDialog(client, pid, win)
-    detail.show()
-    check("详情加载", wait_until(lambda: detail.title_label.text() == "带图测试台灯"))
+    print("\n[3b] 商品详情独立页面")
+    win.open_detail(pid)
+    detail = win.detail
+    check("点商品进入详情独立页面（不是弹窗）",
+          win.stack.currentIndex() == 7
+          and wait_until(lambda: detail.title_label.text() == "带图测试台灯"))
+    check("详情页大图为 360×360", detail.mark.width() == 360 and detail.mark.height() == 360)
     check("详情封面为图片", detail.mark.pixmap() is not None and not detail.mark.pixmap().isNull())
+    check("详情页有返回按钮", detail.back_btn.isVisible())
     check("卖家看到状态按钮", detail.status_btn.isVisible() and detail.status_btn.text() == "标记已预订")
     detail.change_status()
     check("状态流转为已预订", wait_until(lambda: (detail.product or {}).get("status") == "reserved", 8))
     check("状态按钮变为标记已售出", wait_until(lambda: detail.status_btn.text() == "标记已售出"))
     detail.change_status()
     check("状态流转为已售出", wait_until(lambda: (detail.product or {}).get("status") == "sold", 8))
-    detail.close()
+    detail.back_btn.click()
+    check("详情返回按钮回到之前的首页", wait_until(lambda: win.stack.currentIndex() == 0))
 
     print("\n[4] 未读消息与消息中心")
     bob = Client("127.0.0.1", PORT, timeout=10)

@@ -357,143 +357,191 @@ class PublishDialog(_BaseDialog):
 
 
 # ---------------------------------------------------------------- 商品详情
-class DetailDialog(_BaseDialog):
-    changed = pyqtSignal()
+class DetailPage(QWidget):
+    """商品详情独立页面：替代主内容区，不再弹窗；参考闲鱼详情的大图左右布局。"""
 
-    def __init__(self, client, product_id: int, parent=None):
+    changed = pyqtSignal()
+    loaded = pyqtSignal(dict)
+    back_requested = pyqtSignal()
+
+    COVER_SIZE = 360
+
+    def __init__(self, client, product_id=0, parent=None):
         super().__init__(parent)
         self.client = client
-        self.product_id = product_id
+        self.product_id = int(product_id or 0)
         self.product = None
         self.is_owner = False
         self.is_guest = not bool(getattr(client, "token", None))
-        self.setWindowTitle("商品详情")
-        self.setMinimumSize(780, 580)
-        self.resize(780, min(680, self.screen().availableGeometry().height()-50))
+        self.tasks = TaskRunner(self)
         self._build()
+        if self.product_id:
+            self.reload()
+
+    def show_product(self, product_id):
+        self.product_id = int(product_id)
+        self.product = None
+        self.is_owner = False
         self.reload()
 
     def _build(self):
         root = QVBoxLayout(self)
-        root.setContentsMargins(20, 18, 20, 16)
-        root.setSpacing(12)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(10)
+
+        top = QHBoxLayout()
+        self.back_btn = QPushButton("← 返回")
+        self.back_btn.setProperty("role", "link")
+        self.back_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.back_btn.clicked.connect(self.back_requested.emit)
+        top.addWidget(self.back_btn)
+        top.addStretch(1)
+        root.addLayout(top)
+
+        self.page_scroll = QScrollArea(self)
+        self.page_scroll.setWidgetResizable(True)
+        self.page_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.page_scroll.setStyleSheet(
+            "QScrollArea {border:none;background:transparent;}"
+            "QScrollArea > QWidget > QWidget {background:transparent;}")
+        content = QWidget()
+        croot = QVBoxLayout(content)
+        croot.setContentsMargins(0, 0, 10, 8)
+        croot.setSpacing(14)
+
+        # 卖家信息条（参考闲鱼顶部卖家信息）
+        self.seller_panel = QFrame()
+        self.seller_panel.setObjectName("Panel")
+        seller_layout = QHBoxLayout(self.seller_panel)
+        seller_layout.setContentsMargins(14, 10, 14, 10)
+        seller_layout.setSpacing(10)
+        self.seller_avatar = QLabel("—")
+        self.seller_avatar.setFixedSize(40, 40)
+        self.seller_avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.seller_avatar.setStyleSheet(
+            "background:#ECEFEB;color:#181B1D;border-radius:10px;"
+            "font-weight:700;font-size:13pt;")
+        seller_layout.addWidget(self.seller_avatar)
+        seller_text = QVBoxLayout()
+        seller_text.setSpacing(1)
+        self.seller_name = QLabel("—")
+        self.seller_name.setStyleSheet("font-weight:700;font-size:12pt;")
+        self.seller_meta = QLabel("")
+        self.seller_meta.setStyleSheet(f"color:{MUTED};font-size:10pt;")
+        seller_text.addWidget(self.seller_name)
+        seller_text.addWidget(self.seller_meta)
+        seller_layout.addLayout(seller_text)
+        seller_layout.addStretch(1)
+        croot.addWidget(self.seller_panel)
 
         body = QHBoxLayout()
-        body.setSpacing(18)
+        body.setSpacing(24)
 
-        # 左列
+        # 左列：大图（参考闲鱼大图）
         left = QVBoxLayout()
         left.setSpacing(10)
-        # 左列：封面与卖家/交易提示卡片同宽（300×200），不再固定成 200 留下右侧空档
         self.cover_holder = QWidget()
-        self.cover_holder.setFixedSize(300, 200)
+        self.cover_holder.setFixedSize(self.COVER_SIZE, self.COVER_SIZE)
         cover_layout = QVBoxLayout(self.cover_holder)
         cover_layout.setContentsMargins(0, 0, 0, 0)
         cover_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.mark = CategoryMark("其他", 200)
         cover_layout.addWidget(self.mark)
         left.addWidget(self.cover_holder)
-
-        self.seller_panel = QFrame()
-        self.seller_panel.setObjectName("Panel")
-        seller_layout = QVBoxLayout(self.seller_panel)
-        seller_layout.setContentsMargins(14, 12, 14, 12)
-        seller_layout.setSpacing(4)
-        self.seller_name = QLabel("—")
-        self.seller_name.setStyleSheet("font-weight:600;")
-        self.seller_meta = QLabel("")
-        self.seller_meta.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
-        seller_layout.addWidget(QLabel("卖家"))
-        seller_layout.addWidget(self.seller_name)
-        seller_layout.addWidget(self.seller_meta)
-        left.addWidget(self.seller_panel)
-
-        tip = QFrame()
-        tip.setObjectName("Panel")
-        tip_layout = QVBoxLayout(tip)
-        tip_layout.setContentsMargins(14, 12, 14, 12)
-        tip_layout.setSpacing(6)
-        tip_title = QLabel("交易提示")
-        tip_title.setStyleSheet("font-weight:600;")
-        tip_body = QLabel("建议在图书馆、食堂等人多处当面交易，验货后再付款；"
-                          "不要提前转账，也不要点击陌生链接。")
-        tip_body.setWordWrap(True)
-        tip_body.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
-        tip_layout.addWidget(tip_title)
-        tip_layout.addWidget(tip_body)
-        left.addWidget(tip)
         left.addStretch(1)
         body.addLayout(left)
 
-        # 右列
+        # 右列：价格 → 标题 → 标签 → 描述 → 收藏/卖家操作
         right = QVBoxLayout()
-        right.setSpacing(8)
+        right.setSpacing(10)
 
-        head = QHBoxLayout()
+        price_row = QHBoxLayout()
+        self.price_label = QLabel("¥ 0")
+        self.price_label.setStyleSheet(f"color:{PRICE}; font-size:26pt; font-weight:700;")
+        price_row.addWidget(self.price_label)
+        price_row.addStretch(1)
+        self.views_label = QLabel("")
+        self.views_label.setStyleSheet(f"color:{MUTED};font-size:10pt;")
+        price_row.addWidget(self.views_label, 0, Qt.AlignmentFlag.AlignBottom)
+        right.addLayout(price_row)
+
         self.title_label = QLabel("加载中…")
         self.title_label.setObjectName("H1")
         self.title_label.setWordWrap(True)
-        head.addWidget(self.title_label, 1)
+        right.addWidget(self.title_label)
+
+        chips_row = QHBoxLayout()
+        chips_row.setSpacing(6)
+        self.chips = QHBoxLayout()
+        self.chips.setSpacing(6)
+        chips_row.addLayout(self.chips)
+        chips_row.addStretch(1)
+        right.addLayout(chips_row)
+        right.addWidget(hdivider())
+
+        self.desc_label = QLabel("")
+        self.desc_label.setWordWrap(True)
+        self.desc_label.setAlignment(Qt.AlignmentFlag.AlignTop)
+        self.desc_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.desc_label.setStyleSheet("font-size:11pt; line-height:1.6;")
+        right.addWidget(self.desc_label)
+        right.addStretch(1)
+
+        actions = QHBoxLayout()
+        actions.addStretch(1)
         self.fav_btn = QPushButton("收藏")
         self.fav_btn.setProperty("role", "ghost")
         self.fav_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.fav_btn.clicked.connect(self.toggle_favorite)
-        head.addWidget(self.fav_btn, 0, Qt.AlignmentFlag.AlignTop)
-        right.addLayout(head)
+        actions.addWidget(self.fav_btn)
+        self.status_btn = QPushButton("标记已预订")
+        self.status_btn.setProperty("role", "ghost")
+        self.status_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.status_btn.clicked.connect(self.change_status)
+        self.status_btn.hide()
+        actions.addWidget(self.status_btn)
+        self.delete_btn = QPushButton("下架商品")
+        self.delete_btn.setProperty("role", "danger")
+        self.delete_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.delete_btn.clicked.connect(self.delete_product)
+        self.delete_btn.hide()
+        actions.addWidget(self.delete_btn)
+        right.addLayout(actions)
+        body.addLayout(right, 1)
+        croot.addLayout(body)
 
-        price_row = QHBoxLayout()
-        self.price_label = QLabel("¥ 0")
-        self.price_label.setStyleSheet(f"color:{PRICE}; font-size:22pt; font-weight:700;")
-        price_row.addWidget(self.price_label)
-        price_row.addSpacing(10)
-        self.chips = QHBoxLayout()
-        self.chips.setSpacing(6)
-        price_row.addLayout(self.chips)
-        price_row.addStretch(1)
-        self.views_label = QLabel("")
-        self.views_label.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
-        price_row.addWidget(self.views_label)
-        right.addLayout(price_row)
-        right.addWidget(hdivider())
+        # 留言咨询区（放在主图下方，类似参考图的下方互动区）
+        msg_panel = QFrame()
+        msg_panel.setObjectName("Panel")
+        msg_box = QVBoxLayout(msg_panel)
+        msg_box.setContentsMargins(18, 14, 18, 14)
+        msg_box.setSpacing(8)
 
-        desc_title = QLabel("商品描述")
-        desc_title.setStyleSheet("font-weight:600;")
-        right.addWidget(desc_title)
-        self.desc_scroll = QScrollArea()
-        self.desc_scroll.setWidgetResizable(True)
-        self.desc_scroll.setFixedHeight(126)
-        self.desc_scroll.setStyleSheet("background:transparent;")
-        holder = QWidget()
-        holder_layout = QVBoxLayout(holder)
-        holder_layout.setContentsMargins(0, 0, 0, 0)
-        self.desc_label = QLabel("")
-        self.desc_label.setWordWrap(True)
-        self.desc_label.setAlignment(Qt.AlignmentFlag.AlignTop)
-        self.desc_label.setStyleSheet("line-height:1.6;")
-        holder_layout.addWidget(self.desc_label)
-        holder_layout.addStretch(1)
-        self.desc_scroll.setWidget(holder)
-        right.addWidget(self.desc_scroll)
-
-        right.addWidget(hdivider())
         msg_head = QHBoxLayout()
-        msg_head.addWidget(self._section_label("留言咨询"))
+        msg_title = QLabel("留言咨询")
+        msg_title.setStyleSheet("font-weight:700;font-size:11pt;")
+        msg_head.addWidget(msg_title)
         self.msg_count = QLabel("0 条")
-        self.msg_count.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
+        self.msg_count.setStyleSheet(f"color:{MUTED};font-size:10pt;")
         msg_head.addWidget(self.msg_count)
         msg_head.addStretch(1)
-        right.addLayout(msg_head)
+        self.sentiment_hint = QLabel("")
+        self.sentiment_hint.setStyleSheet(f"color:{MUTED};font-size:10pt;")
+        msg_head.addWidget(self.sentiment_hint)
+        msg_box.addLayout(msg_head)
 
         self.msg_scroll = QScrollArea()
         self.msg_scroll.setWidgetResizable(True)
         self.msg_scroll.setMinimumHeight(150)
+        self.msg_scroll.setStyleSheet("QScrollArea {border:none;background:transparent;}"
+                                      "QScrollArea > QWidget > QWidget {background:transparent;}")
         self.msg_holder = QWidget()
         self.msg_layout = QVBoxLayout(self.msg_holder)
         self.msg_layout.setContentsMargins(0, 0, 0, 0)
         self.msg_layout.setSpacing(2)
         self.msg_layout.addStretch(1)
         self.msg_scroll.setWidget(self.msg_holder)
-        right.addWidget(self.msg_scroll, 1)
+        msg_box.addWidget(self.msg_scroll, 1)
 
         row = QHBoxLayout()
         self.msg_input = QLineEdit()
@@ -504,37 +552,11 @@ class DetailDialog(_BaseDialog):
         self.send_btn.clicked.connect(self.send_message)
         row.addWidget(self.msg_input, 1)
         row.addWidget(self.send_btn)
-        right.addLayout(row)
-        body.addLayout(right, 1)
-        root.addLayout(body)
+        msg_box.addLayout(row)
+        croot.addWidget(msg_panel, 1)
 
-        foot = QHBoxLayout()
-        self.sentiment_hint = QLabel("")
-        self.sentiment_hint.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
-        foot.addWidget(self.sentiment_hint)
-        foot.addStretch(1)
-        self.status_btn = QPushButton("标记已预订")
-        self.status_btn.setProperty("role", "ghost")
-        self.status_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.status_btn.clicked.connect(self.change_status)
-        self.status_btn.hide()
-        foot.addWidget(self.status_btn)
-        self.delete_btn = QPushButton("下架商品")
-        self.delete_btn.setProperty("role", "danger")
-        self.delete_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.delete_btn.clicked.connect(self.delete_product)
-        self.delete_btn.hide()
-        foot.addWidget(self.delete_btn)
-        close = QPushButton("关闭")
-        close.clicked.connect(self.accept)
-        foot.addWidget(close)
-        root.addLayout(foot)
-
-    @staticmethod
-    def _section_label(text):
-        label = QLabel(text)
-        label.setStyleSheet("font-weight:600;")
-        return label
+        self.page_scroll.setWidget(content)
+        root.addWidget(self.page_scroll, 1)
 
     # ------------------------------------------------------------------ 数据
     def reload(self):
@@ -544,7 +566,6 @@ class DetailDialog(_BaseDialog):
     def _on_loaded(self, data):
         product = data.get("product") or {}
         self.product = product
-        self.setWindowTitle(product.get("title", "商品详情"))
         layout = self.cover_holder.layout()
         if layout is not None:
             layout.removeWidget(self.mark)
@@ -552,9 +573,9 @@ class DetailDialog(_BaseDialog):
         img = decode_pixmap(product.get("image") or product.get("thumb") or "")
         if img is not None:
             self.mark = QLabel()
-            self.mark.setFixedSize(300, 200)
+            self.mark.setFixedSize(self.COVER_SIZE, self.COVER_SIZE)
             self.mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.mark.setPixmap(crop_cover(img, 300, 200))
+            self.mark.setPixmap(crop_cover(img, self.COVER_SIZE, self.COVER_SIZE))
             self.mark.setStyleSheet("background:transparent;")
         else:
             self.mark = CategoryMark(product.get("category", "其他"), 200)
@@ -563,8 +584,11 @@ class DetailDialog(_BaseDialog):
         self.title_label.setText(product.get("title", ""))
         self.price_label.setText(fmt_price(product.get("price")))
         self.views_label.setText(f"{product.get('views', 0)} 次浏览 · {short_time(product.get('created_at', ''))}")
-        self.seller_name.setText((product.get("seller") or {}).get("nickname", "—"))
+        seller = product.get("seller") or {}
+        seller_nickname = seller.get("nickname", "—")
+        self.seller_name.setText(seller_nickname)
         self.seller_meta.setText(f"{product.get('category', '')} · {product.get('condition', '')}")
+        self.seller_avatar.setText((seller_nickname or "?")[0])
         self.desc_label.setText(product.get("description") or "卖家没有填写描述。")
 
         while self.chips.count():
@@ -601,6 +625,7 @@ class DetailDialog(_BaseDialog):
         self._next_status, next_label = next_map.get(status_now, next_map["on_sale"])
         self.status_btn.setText(next_label)
         self.status_btn.setVisible(self.is_owner)
+        self.loaded.emit(product)
         if self.is_guest:
             self.msg_input.setEnabled(False)
             self.send_btn.setEnabled(False)
@@ -740,13 +765,35 @@ class DetailDialog(_BaseDialog):
 
     def _on_deleted(self, data):
         self.changed.emit()
-        self.accept()
+        self.back_requested.emit()
+
+
+class DetailDialog(_BaseDialog):
+    """兼容旧脚本/测试的商品详情对话框包装；主导航实际使用 DetailPage。"""
+
+    def __init__(self, client, product_id, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("商品详情")
+        self.setMinimumSize(860, 640)
+        self.resize(900, min(720, self.screen().availableGeometry().height() - 50))
+        self.page = DetailPage(client, product_id, self)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.page)
+        self.page.back_requested.connect(self.accept)
+
+    def __getattr__(self, name):
+        page = self.__dict__.get("page")
+        if page is not None:
+            return getattr(page, name)
+        raise AttributeError(name)
 
 
 # ---------------------------------------------------------------- 小易 AI 客服
 class AssistantPage(QWidget):
     """小易 AI 客服独立页面（首页/我的消息同级的侧栏页面，不再是悬浮窗）。"""
 
+    product_requested = pyqtSignal(int)
     _SUGGESTION_RULES = [
         (("当面", "面交", "见面", "自提", "地点", "在哪", "哪里"), [
             "在哪里面交？", "什么时候方便？", "需要当场验货吗？", "可以当面付款吗？"]),
@@ -833,11 +880,10 @@ class AssistantPage(QWidget):
         root.addLayout(row)
 
     def open_message(self):
-        """从客服页面直接打开该商品的详情/留言。"""
+        """从客服页面跳到该商品的详情页面（由主窗口切换页面）。"""
         if not self.product.get("id"):
             return
-        dlg = DetailDialog(self.client, self.product["id"], self)
-        dlg.exec()
+        self.product_requested.emit(int(self.product["id"]))
 
     def ask(self, question: str):
         question = (question or "").strip()
