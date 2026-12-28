@@ -14,7 +14,7 @@ from client.ui.pages import (FavoritesPage, HomePage, MessagesPage, MyProductsPa
 from client.ui.tasks import TaskRunner
 from client.ui.theme import ACCENT, ACCENT_SOFT, MUTED, repolish
 from PyQt6.QtGui import QIcon
-from client.ui.visual import ActionButton, symbol, button_icon, brand_mark, PageSignal
+from client.ui.visual import ActionButton, DotField, symbol, button_icon, brand_mark, PageSignal
 from client.ui.widgets import Toast, hdivider
 
 NAV_ITEMS = ["首页", "我的收藏", "我的发布", "我的消息", "个人中心", "设置"]
@@ -120,6 +120,8 @@ class MainWindow(QMainWindow):
 
         self.statusBar().showMessage("已连接服务器")
         self.toast = Toast(central)
+        # 极简点线动画背景：铺在整个主窗口纯色底（#F3F4F1）上、卡片与文字下方
+        self.dot_field = DotField(central)
 
     def _build_header(self) -> QWidget:
         header = QWidget()

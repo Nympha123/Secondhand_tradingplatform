@@ -1,12 +1,12 @@
 """主窗口内的页面：首页、收藏、我的发布、个人中心、设置。"""
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QFrame, QGridLayout, QHBoxLayout,
+from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QFrame, QGridLayout, QHBoxLayout,
                              QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton,
                              QScrollArea, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
 from client.ui.tasks import TaskRunner
 from client.ui.theme import ACCENT, DANGER, MUTED, SUCCESS
-from client.ui.visual import ActionButton, SectionTitle, button_icon, FavoriteOrbit
+from client.ui.visual import ActionButton, DotField, SectionTitle, FavoriteOrbit
 from client.ui.widgets import Combo, EmptyState, ProductGrid, fmt_price, hdivider, short_time
 
 
@@ -58,6 +58,114 @@ class ResultArea(QWidget):
         self.stack.setCurrentWidget(self.scroll)
 
 
+class FilterDialog(QDialog):
+    """首页筛选弹层：分类 + 成色 + 价格区间，合并成一个「筛选」按钮。"""
+
+    CATEGORIES = ["全部", "教材书籍", "数码电子", "生活用品", "运动器材", "服饰鞋包", "乐器文娱", "其他"]
+    CONDITIONS = ["全新", "九成新", "八成新", "七成新", "有使用痕迹"]
+
+    def __init__(self, home):
+        super().__init__(home)
+        self.home = home
+        self.setWindowTitle("筛选")
+        self.setModal(True)
+        self.setFixedWidth(390)
+        self.dot_field = DotField(self)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(22, 18, 22, 18)
+        root.setSpacing(10)
+        title = QLabel("筛选")
+        title.setObjectName("H2")
+        root.addWidget(title)
+
+        cat_label = QLabel("分类")
+        cat_label.setStyleSheet("font-weight:600;")
+        root.addWidget(cat_label)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(6)
+        grid.setVerticalSpacing(6)
+        self.chip_group = QButtonGroup(self)
+        self.chip_group.setExclusive(True)
+        for i, name in enumerate(self.CATEGORIES):
+            chip = QPushButton(name)
+            chip.setProperty("role", "chip")
+            chip.setCheckable(True)
+            chip.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.chip_group.addButton(chip)
+            grid.addWidget(chip, i // 4, i % 4)
+        root.addLayout(grid)
+
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        cond_label = QLabel("成色")
+        cond_label.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
+        row.addWidget(cond_label)
+        self.cond_filter = Combo()
+        self.cond_filter.addItem("全部")
+        self.cond_filter.addItems(self.CONDITIONS)
+        self.cond_filter.setFixedWidth(130)
+        row.addWidget(self.cond_filter)
+        row.addStretch(1)
+        root.addLayout(row)
+
+        prow = QHBoxLayout()
+        prow.setSpacing(8)
+        price_label = QLabel("价格")
+        price_label.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
+        prow.addWidget(price_label)
+        self.min_price_input = QLineEdit()
+        self.min_price_input.setPlaceholderText("最低")
+        self.min_price_input.setFixedWidth(86)
+        prow.addWidget(self.min_price_input)
+        dash = QLabel("—")
+        dash.setStyleSheet(f"color:{MUTED};")
+        prow.addWidget(dash)
+        self.max_price_input = QLineEdit()
+        self.max_price_input.setPlaceholderText("最高")
+        self.max_price_input.setFixedWidth(86)
+        prow.addWidget(self.max_price_input)
+        prow.addStretch(1)
+        root.addLayout(prow)
+
+        self.error_label = QLabel("")
+        self.error_label.setStyleSheet("color:#AA2630; font-size:10pt;")
+        self.error_label.setWordWrap(True)
+        root.addWidget(self.error_label)
+
+        buttons = QHBoxLayout()
+        self.clear_btn = QPushButton("清空条件")
+        self.clear_btn.setProperty("role", "link")
+        self.clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.clear_btn.clicked.connect(self._clear_clicked)
+        buttons.addWidget(self.clear_btn)
+        buttons.addStretch(1)
+        self.apply_btn = ActionButton("应用筛选")
+        self.apply_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.apply_btn.clicked.connect(self._apply_clicked)
+        buttons.addWidget(self.apply_btn)
+        root.addLayout(buttons)
+
+    def sync_from_home(self):
+        for btn in self.chip_group.buttons():
+            btn.setChecked(btn.text() == self.home.category)
+        idx = self.cond_filter.findText(self.home.condition or "全部")
+        self.cond_filter.setCurrentIndex(idx if idx >= 0 else 0)
+        self.min_price_input.setText("" if self.home.min_price is None else f"{self.home.min_price:g}")
+        self.max_price_input.setText("" if self.home.max_price is None else f"{self.home.max_price:g}")
+        self.error_label.clear()
+
+    def _apply_clicked(self):
+        self.error_label.clear()
+        if self.home._apply_filters():
+            self.accept()
+        else:
+            self.error_label.setText(self.home.subtitle.text() or "价格请填写数字")
+
+    def _clear_clicked(self):
+        self.home._clear_filters()
+        self.accept()
+
+
 class HomePage(QWidget):
     product_clicked = pyqtSignal(int)
     favorite_clicked = pyqtSignal(int, bool)
@@ -73,6 +181,14 @@ class HomePage(QWidget):
         self.condition = ""
         self.min_price = None
         self.max_price = None
+        self.filter_dialog = FilterDialog(self)
+        # 测试/旧代码兼容的别名：筛选控件现在都在弹层里
+        self.chip_group = self.filter_dialog.chip_group
+        self.cond_filter = self.filter_dialog.cond_filter
+        self.min_price_input = self.filter_dialog.min_price_input
+        self.max_price_input = self.filter_dialog.max_price_input
+        self.apply_filter_btn = self.filter_dialog.apply_btn
+        self.clear_filter_btn = self.filter_dialog.clear_btn
         self._build()
         self.reload()
 
@@ -98,67 +214,14 @@ class HomePage(QWidget):
         self.sort_box.setFixedWidth(150)
         self.sort_box.currentIndexChanged.connect(self._on_sort)
         head.addWidget(self.sort_box)
-        refresh = QPushButton("刷新")
-        button_icon(refresh, "刷新", 16)
-        refresh.setProperty("role", "ghost")
-        refresh.setCursor(Qt.CursorShape.PointingHandCursor)
-        refresh.clicked.connect(self.reload)
-        head.addWidget(refresh)
+        self.filter_btn = QPushButton("筛选")
+        self.filter_btn.setProperty("role", "ghost")
+        self.filter_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.filter_btn.setFixedWidth(112)
+        self.filter_btn.clicked.connect(self._open_filters)
+        head.addWidget(self.filter_btn)
         root.addLayout(head)
 
-        chip_row = QHBoxLayout()
-        chip_row.setSpacing(8)
-        self.chip_group = QButtonGroup(self)
-        self.chip_group.setExclusive(True)
-        for name in ["全部", "教材书籍", "数码电子", "生活用品", "运动器材", "服饰鞋包", "乐器文娱", "其他"]:
-            chip = QPushButton(name)
-            chip.setProperty("role", "chip")
-            chip.setCheckable(True)
-            chip.setCursor(Qt.CursorShape.PointingHandCursor)
-            chip.setChecked(name == "全部")
-            self.chip_group.addButton(chip)
-            chip.clicked.connect(lambda _, n=name: self._on_category(n))
-            chip_row.addWidget(chip)
-        chip_row.addStretch(1)
-        root.addLayout(chip_row)
-
-        # 筛选行：成色 + 价格区间
-        filter_row = QHBoxLayout()
-        filter_row.setSpacing(8)
-        cond_label = QLabel("成色")
-        cond_label.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
-        filter_row.addWidget(cond_label)
-        self.cond_filter = Combo()
-        self.cond_filter.addItem("全部")
-        self.cond_filter.addItems(["全新", "九成新", "八成新", "七成新", "有使用痕迹"])
-        self.cond_filter.setFixedWidth(110)
-        filter_row.addWidget(self.cond_filter)
-        price_label = QLabel("价格")
-        price_label.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
-        filter_row.addWidget(price_label)
-        self.min_price_input = QLineEdit()
-        self.min_price_input.setPlaceholderText("最低")
-        self.min_price_input.setFixedWidth(70)
-        filter_row.addWidget(self.min_price_input)
-        dash = QLabel("—")
-        dash.setStyleSheet(f"color:{MUTED};")
-        filter_row.addWidget(dash)
-        self.max_price_input = QLineEdit()
-        self.max_price_input.setPlaceholderText("最高")
-        self.max_price_input.setFixedWidth(70)
-        filter_row.addWidget(self.max_price_input)
-        self.apply_filter_btn = QPushButton("应用筛选")
-        self.apply_filter_btn.setProperty("role", "ghost")
-        self.apply_filter_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.apply_filter_btn.clicked.connect(self._apply_filters)
-        filter_row.addWidget(self.apply_filter_btn)
-        self.clear_filter_btn = QPushButton("清空条件")
-        self.clear_filter_btn.setProperty("role", "link")
-        self.clear_filter_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.clear_filter_btn.clicked.connect(self._clear_filters)
-        filter_row.addWidget(self.clear_filter_btn)
-        filter_row.addStretch(1)
-        root.addLayout(filter_row)
 
         self.result = ResultArea()
         self.result.product_clicked.connect(self.product_clicked)
@@ -168,8 +231,24 @@ class HomePage(QWidget):
     # ------------------------------------------------------------------
     def _on_category(self, name):
         self.category = name
+        for btn in self.chip_group.buttons():
+            btn.setChecked(btn.text() == name)
         self.semantic = False
         self.reload()
+
+    def _open_filters(self):
+        self.filter_dialog.sync_from_home()
+        self.filter_dialog.exec()
+
+    def _update_filter_label(self):
+        active = 0
+        if self.category != "全部":
+            active += 1
+        if self.condition:
+            active += 1
+        if self.min_price is not None or self.max_price is not None:
+            active += 1
+        self.filter_btn.setText(f"筛选 · {active}" if active else "筛选")
 
     def _on_sort(self):
         self.sort = self.sort_box.currentData()
@@ -213,17 +292,20 @@ class HomePage(QWidget):
         hi = num(self.max_price_input.text())
         if lo == "bad" or hi == "bad":
             self.subtitle.setText("价格请填写数字")
-            return
+            return False
         if lo is not None and hi is not None and lo > hi:
             lo, hi = hi, lo
             self.min_price_input.setText(str(int(lo)))
             self.max_price_input.setText(str(int(hi)))
         self.min_price = lo
         self.max_price = hi
+        checked = self.chip_group.checkedButton()
+        self.category = checked.text() if checked else "全部"
         cond = self.cond_filter.currentText()
         self.condition = "" if cond == "全部" else cond
         self.semantic = False
         self.reload()
+        return True
 
     def _clear_filters(self):
         self.condition = ""
@@ -235,6 +317,7 @@ class HomePage(QWidget):
         self.reload()
 
     def reload(self):
+        self._update_filter_label()
         self.result.show_loading()
         self.subtitle.setText("")
         if self.semantic:
@@ -786,12 +869,6 @@ class MessagesPage(QWidget):
         head.addSpacing(8)
         head.addWidget(self.count)
         head.addStretch(1)
-        refresh = QPushButton("刷新")
-        button_icon(refresh, "刷新", 16)
-        refresh.setProperty("role", "ghost")
-        refresh.setCursor(Qt.CursorShape.PointingHandCursor)
-        refresh.clicked.connect(self.reload)
-        head.addWidget(refresh)
         root.addLayout(head)
 
         self.list_widget = QWidget()

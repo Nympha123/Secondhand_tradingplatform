@@ -372,3 +372,87 @@ class SectionTitle(QLabel):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(SIGNAL))
             p.drawPolygon(QPolygonF([QPointF(0,12),QPointF(7,-12),QPointF(15,-12),QPointF(8,12)]))
+
+
+class DotField(QWidget):
+    """极简点线背景：浅灰半透明的小点 + 细线缓慢漂移，透出下方纯色底。
+
+    作为无边框透明子控件覆盖父容器，lower() 到最底层；不接收鼠标/焦点。
+    开启减少动态效果（CAMPUS_REDUCE_MOTION 或 Windows 动画设置）时只画静态。
+    """
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._phase = 0.0
+        self._clock = QElapsedTimer()
+        self._timer = QTimer(self)
+        self._timer.setInterval(55)
+        self._timer.timeout.connect(self._tick)
+        parent.installEventFilter(self)
+        self.setGeometry(parent.rect())
+        self.lower()
+
+    def eventFilter(self, obj, event):
+        if obj is self.parentWidget() and event.type() == event.Type.Resize:
+            self.setGeometry(obj.rect())
+            self.update()
+        return False
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not reduced():
+            self._clock.start()
+            self._timer.start()
+
+    def hideEvent(self, event):
+        self._timer.stop()
+        super().hideEvent(event)
+
+    def _tick(self):
+        self._phase = self._clock.elapsed() / 1000.0
+        self.update()
+
+    @staticmethod
+    def _fract(v):
+        return v - math.floor(v)
+
+    def paintEvent(self, event):
+        w, h = self.width(), self.height()
+        if w < 80 or h < 80:
+            return
+        t = self._phase if not reduced() else 0.0
+        cols = max(2, int(round(w / 168)))
+        rows = max(2, int(round(h / 156)))
+        pts = []
+        for j in range(rows):
+            for i in range(cols):
+                idx = j * cols + i
+                fx = self._fract(math.sin(idx * 12.9898 + 4.1414) * 43758.5453)
+                fy = self._fract(math.sin(idx * 78.233 + 1.2345) * 24634.6345)
+                x = (i + 0.18 + fx * 0.64) * w / cols
+                y = (j + 0.18 + fy * 0.64) * h / rows
+                x += math.sin(t * 0.20 + idx * 1.31) * 10.0
+                y += math.cos(t * 0.16 + idx * 0.77) * 8.0
+                pts.append((x, y))
+        with QPainter(self) as p:
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            line_pen = QPen(QColor(132, 140, 137, 34), 1.0)
+            p.setPen(line_pen)
+            reach = 176.0
+            for a in range(len(pts)):
+                ax, ay = pts[a]
+                for b in range(a + 1, len(pts)):
+                    bx, by = pts[b]
+                    d = math.hypot(ax - bx, ay - by)
+                    if d < reach:
+                        p.setOpacity(1.0 - d / reach)
+                        p.drawLine(QPointF(ax, ay), QPointF(bx, by))
+            p.setOpacity(1.0)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(128, 137, 134, 72))
+            for k, (x, y) in enumerate(pts):
+                r = 2.4 if k % 5 == 0 else 1.7
+                p.drawEllipse(QPointF(x, y), r, r)

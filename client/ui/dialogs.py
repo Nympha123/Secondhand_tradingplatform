@@ -7,7 +7,7 @@ from PyQt6.QtWidgets import (QDialog, QDoubleSpinBox, QFileDialog, QFrame, QGrid
                              QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
                              QSizePolicy, QTextEdit, QVBoxLayout, QWidget)
 
-from client.ui.visual import ActionButton, symbol
+from client.ui.visual import ActionButton, DotField, symbol
 from PyQt6.QtGui import QIcon
 from client.ui.tasks import TaskRunner
 from client.ui.theme import CATEGORY_COLORS, MUTED, PRICE, repolish
@@ -20,6 +20,8 @@ class _BaseDialog(QDialog):
         super().__init__(parent)
         self.tasks = TaskRunner(self)
         self.setModal(True)
+        # 对话框的纯色底也铺上极简点线动画（置于内容下方，不挡鼠标）
+        self.dot_field = DotField(self)
 
 
 # ---------------------------------------------------------------- 发布商品
