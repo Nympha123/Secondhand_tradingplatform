@@ -13,8 +13,8 @@ DATA_DIR.mkdir(exist_ok=True)
 DB_PATH = DATA_DIR / "trade.db"
 CONFIG_PATH = ROOT / "config.json"
 
-# 桌面登录页固定连接的本地服务（不在界面上提供修改入口）
-FIXED_SERVER_HOST = "127.0.0.1"
+# 桌面登录页服务器 IP 输入框的默认值（当前本机局域网测试地址，可在登录页修改）
+FIXED_SERVER_HOST = "192.168.151.183"
 FIXED_SERVER_PORT = 8888
 
 DEFAULT_CONFIG = {

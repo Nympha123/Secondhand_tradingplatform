@@ -1,32 +1,32 @@
 {
-  "version": "1.4.51",
-  "version_code": 55,
+  "version": "1.4.52",
+  "version_code": 56,
   "released_at": "2026-12-28",
   "notes": [
-    "桌面登录页 ID 上方新增『服务器 IP』输入框：默认取 config.json 的 client.host（无则 127.0.0.1:8888），可手工修改",
-    "输入 IP 即可；也兼容粘贴 http://IP:8765 地址并自动改用桌面 TCP 端口；登录/注册/游客后保存服务器地址",
-    "本次为本地版本 1.4.51（APK versionCode 55），网页端仍等最后统一同步"
+    "桌面登录页服务器 IP 默认值改为当前局域网地址 192.168.151.183（可在输入框修改）",
+    "服务器 IP 输入框改为与数字 ID 同款：无左侧标签、同宽同高(44px)、同样输入框样式；留空回退默认IP",
+    "本次为本地版本 1.4.52（APK versionCode 56），网页端仍等最后统一同步"
   ],
   "web_url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/",
   "web": {
-    "version": "1.4.51",
+    "version": "1.4.52",
     "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/"
   },
   "windows": {
-    "version": "1.4.51",
-    "version_code": 55,
-    "file": "CampusTrade-1.4.51-Windows.exe",
-    "size": 36087447,
-    "sha256": "7da75e6de97688b4bcfdd1f9c7d93a492ddedaa0b1da5607e6a0d7a0763e9505",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.51-Windows.exe"
+    "version": "1.4.52",
+    "version_code": 56,
+    "file": "CampusTrade-1.4.52-Windows.exe",
+    "size": 36085928,
+    "sha256": "051a443505c4f4f331bd1787e84224fd5133464d3fa6a23a7f4d68e337b67df1",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.52-Windows.exe"
   },
   "android": {
-    "version": "1.4.51",
-    "version_code": 55,
-    "file": "CampusTradeMobile-1.4.51.apk",
+    "version": "1.4.52",
+    "version_code": 56,
+    "file": "CampusTradeMobile-1.4.52.apk",
     "size": 533441,
-    "sha256": "0a2e3a2795e6fee88bee1fea8096e6047d412cb3a9bfa51a9ce7fbeb4714658f",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.51.apk"
+    "sha256": "be2aaa2e6ec88d20b0f52e4093bfb394cbb27970f2a6aef212ec1abe240f857f",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.52.apk"
   },
   "local": {
     "available": true,

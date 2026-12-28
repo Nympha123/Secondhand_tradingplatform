@@ -20,9 +20,9 @@ from version import APP_VERSION, APP_VERSION_CODE  # noqa: E402
 BASE = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com"
 RELEASES = ROOT / "mobile" / "releases"
 NOTES = [
-    "桌面登录页 ID 上方新增『服务器 IP』输入框：默认取 config.json 的 client.host（无则 127.0.0.1:8888），可手工修改",
-    "输入 IP 即可；也兼容粘贴 http://IP:8765 地址并自动改用桌面 TCP 端口；登录/注册/游客后保存服务器地址",
-    "本次为本地版本 1.4.51（APK versionCode 55），网页端仍等最后统一同步",
+    "桌面登录页服务器 IP 默认值改为当前局域网地址 192.168.151.183（可在输入框修改）",
+    "服务器 IP 输入框改为与数字 ID 同款：无左侧标签、同宽同高(44px)、同样输入框样式；留空回退默认IP",
+    "本次为本地版本 1.4.52（APK versionCode 56），网页端仍等最后统一同步",
 ]
 
 
