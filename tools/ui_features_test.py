@@ -16,6 +16,7 @@ LIBS = ROOT / ".libs"
 if LIBS.is_dir():
     sys.path.insert(0, str(LIBS))
 
+from PyQt6.QtCore import Qt  # noqa: E402
 from PyQt6.QtGui import QFont  # noqa: E402
 from PyQt6.QtWidgets import QApplication, QFileDialog, QLabel, QPushButton  # noqa: E402
 
@@ -95,6 +96,13 @@ def main():
     print("\n[1] 首页排序与筛选弹层")
     fd = win.home.filter_dialog
     fd.sync_from_home()
+    check("弹层标题行只有推荐好物",
+          [l.text() for l in fd.findChildren(QLabel)] == ["推荐好物"],
+          [l.text() for l in fd.findChildren(QLabel)])
+    check("弹层改为无边框下拉且宽度收窄到三列",
+          bool(fd.windowFlags() & Qt.WindowType.Popup)
+          and bool(fd.windowFlags() & Qt.WindowType.FramelessWindowHint)
+          and fd.width() <= 320, fd.width())
     check("筛选弹层无清空条件且按钮为应用",
           not hasattr(fd, "clear_btn") and not hasattr(win.home, "clear_filter_btn")
           and fd.apply_btn.text() == "应用", fd.apply_btn.text())
@@ -106,6 +114,11 @@ def main():
           [l.text() for l in fd.findChildren(QLabel)])
     fd.show()
     app.processEvents()
+    chips = fd.chip_group.buttons()
+    check("分类每行三个选项（3/3/2）",
+          chips[0].y() == chips[1].y() == chips[2].y()
+          and chips[3].y() == chips[4].y() == chips[5].y() > chips[2].y()
+          and chips[6].y() == chips[7].y() > chips[5].y())
     check("排序下拉放在分类下方、成色价格原位置",
           fd.sort_box.geometry().top() > fd.chip_group.buttons()[0].geometry().bottom())
     fd.chip_group.buttons()[1].click()

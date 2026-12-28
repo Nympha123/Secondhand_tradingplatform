@@ -1,5 +1,5 @@
 """主窗口内的页面：首页、收藏、我的发布、个人中心、设置。"""
-from PyQt6.QtCore import Qt, QSize, pyqtSignal
+from PyQt6.QtCore import Qt, QSize, QPoint, pyqtSignal
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QFrame, QGridLayout, QHBoxLayout,
                              QLabel, QLineEdit, QMessageBox, QPushButton,
@@ -70,15 +70,20 @@ class FilterDialog(QDialog):
     def __init__(self, home):
         super().__init__(home)
         self.home = home
-        self.setWindowTitle("排序与筛选")
+        self.setWindowTitle("推荐好物")
         self.setModal(True)
-        self.setFixedWidth(390)
+        self.setWindowFlags(Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
+        self.setFixedWidth(300)
         self.dot_field = DotField(self)
         root = QVBoxLayout(self)
-        root.setContentsMargins(22, 18, 22, 18)
+        root.setContentsMargins(20, 16, 20, 16)
         root.setSpacing(10)
 
-        # 分类（去掉「分类」标题）：8 个 chip 四列两行
+        title = QLabel("推荐好物")
+        title.setStyleSheet("font-weight:700; font-size:12pt; color:#181B1D;")
+        root.addWidget(title)
+
+        # 分类：每行 3 个 chip（8 个选项排成 3/3/2）
         grid = QGridLayout()
         grid.setHorizontalSpacing(6)
         grid.setVerticalSpacing(6)
@@ -90,14 +95,14 @@ class FilterDialog(QDialog):
             chip.setCheckable(True)
             chip.setCursor(Qt.CursorShape.PointingHandCursor)
             self.chip_group.addButton(chip)
-            grid.addWidget(chip, i // 4, i % 4)
+            grid.addWidget(chip, i // 3, i % 3)
         root.addLayout(grid)
 
         # 排序（去掉「排序」标题），放在原成色/价格所在的分类下方
         self.sort_box = Combo()
         for label, value in self.SORTS:
             self.sort_box.addItem(label, value)
-        self.sort_box.setFixedWidth(180)
+        self.sort_box.setFixedWidth(170)
         root.addWidget(self.sort_box, 0, Qt.AlignmentFlag.AlignLeft)
 
         buttons = QHBoxLayout()
@@ -107,6 +112,20 @@ class FilterDialog(QDialog):
         self.apply_btn.clicked.connect(self._apply_clicked)
         buttons.addWidget(self.apply_btn)
         root.addLayout(buttons)
+
+    def show_dropdown(self, anchor):
+        """在首页三横线按钮正下方弹出（右边缘对齐按钮右边缘），点击外部自动关闭。"""
+        self.adjustSize()
+        pos = anchor.mapToGlobal(QPoint(0, anchor.height() + 6))
+        x = pos.x() + anchor.width() - self.width()
+        screen_geo = anchor.screen().availableGeometry()
+        x = max(screen_geo.left() + 4, min(x, screen_geo.right() - self.width() - 4))
+        y = pos.y()
+        if y + self.height() > screen_geo.bottom():
+            y = anchor.mapToGlobal(QPoint(0, 0)).y() - self.height() - 6
+        self.move(x, max(y, screen_geo.top() + 4))
+        self.show()
+        self.raise_()
 
     def sync_from_home(self):
         sort_idx = self.sort_box.findData(self.home.sort)
@@ -187,7 +206,7 @@ class HomePage(QWidget):
 
     def _open_filters(self):
         self.filter_dialog.sync_from_home()
-        self.filter_dialog.exec()
+        self.filter_dialog.show_dropdown(self.sort_filter_btn)
 
     def _update_filter_label(self):
         active = 1 if self.category != "全部" else 0
