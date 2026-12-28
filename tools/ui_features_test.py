@@ -84,7 +84,8 @@ def main():
     client.user = data["user"]
     win = MainWindow(client)
     win.show()
-    check("首页加载本人以外的 8 件", wait_until(lambda: len(win.home.result.grid._products) == 8))
+    check("首页加载全部在售 12 件（含本人发布）",
+          wait_until(lambda: len(win.home.result.grid._products) == 12))
     check("导航新增我的消息", win.nav_buttons[3].text().strip() == "我的消息")
     check("侧边栏 9 个导航含小易/交易历史/管理员AI管理", len(win.nav_buttons) == 9
           and win.nav_buttons[6].text().strip() == "小易"
@@ -171,9 +172,9 @@ def main():
     fd.chip_group.buttons()[0].click()
     fd.sort_box.setCurrentIndex(fd.sort_box.findData("new"))
     fd.apply_btn.click()
-    check("切回全部分类并恢复本人以外 8 件", wait_until(
+    check("切回全部分类并恢复全部 12 件", wait_until(
         lambda: win.home.category == "全部" and win.home.sort == "new"
-        and len(win.home.result.grid._products) == 8))
+        and len(win.home.result.grid._products) == 12))
 
     print("\n[1b] 小易独立页面")
     win.switch_page(6)
@@ -216,7 +217,7 @@ def main():
     print("\n[3] 卡片与详情显示图片/状态")
     win.home.reload()
     wait(600)
-    check("首页不显示本人新发布的商品", all(p["id"] != pid for p in win.home.result.grid._products))
+    check("首页显示本人新发布的商品", any(p["id"] == pid for p in win.home.result.grid._products))
     mine_row = next((p for p in client.call("product.mine")["items"] if p["id"] == pid), None)
     check("我的发布仍能看到，且返回缩略图", bool(mine_row and mine_row.get("has_image")
                                              and mine_row.get("thumb")))

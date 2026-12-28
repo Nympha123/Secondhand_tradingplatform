@@ -45,3 +45,7 @@ mobile/releases/*.zip
 .incoming/
 
 cloudrun/seed_images/
+build_installer/
+build_installer_dbg/
+build_installer_dbg2/
+

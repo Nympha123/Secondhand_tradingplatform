@@ -8,8 +8,7 @@ from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox
 from client.net import Client
 from client.ui.tasks import TaskRunner
 from client.ui.theme import ACCENT, MUTED, SIGNAL, repolish
-from config import (FIXED_SERVER_HOST, FIXED_SERVER_PORT, client_server, current_lan_ip,
-                    load_config, save_config)
+from config import FIXED_SERVER_HOST, FIXED_SERVER_PORT, client_server, load_config, save_config
 
 from client.ui.visual import ActionButton, CampusPanel
 
@@ -198,7 +197,7 @@ class LoginWindow(QWidget):
     def _server(self):
         raw = self.host_input.text().strip() if hasattr(self, "host_input") else ""
         if not raw:
-            raw = current_lan_ip() or FIXED_SERVER_HOST
+            raw = FIXED_SERVER_HOST
         text = raw if "://" in raw else "http://" + raw
         try:
             parsed = urlsplit(text)

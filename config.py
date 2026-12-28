@@ -74,10 +74,10 @@ def load_config() -> dict:
 
 
 def client_server(cfg: dict = None) -> tuple:
-    """登录页连接的服务器：config.json 的 client.host 优先，否则用当前实际局域网 IP。"""
+    """登录页连接的服务器：config.json 的 client.host 优先，否则用 192.168.151.183 默认地址。"""
     cfg = cfg if isinstance(cfg, dict) else load_config()
     extra = cfg.get("client") or {}
-    fallback = current_lan_ip() or FIXED_SERVER_HOST
+    fallback = FIXED_SERVER_HOST
     host = str(extra.get("host") or fallback).strip() or fallback
     try:
         port = int(extra.get("port") or FIXED_SERVER_PORT)

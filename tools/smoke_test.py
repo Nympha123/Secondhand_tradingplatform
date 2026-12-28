@@ -141,7 +141,7 @@ def run_checks(db):
     check("浏览量自增", detail["views"] >= 1)
 
     found = c.call("product.list", keyword="音箱")
-    check("首页列表不含本人发布商品", all(i["id"] != pid for i in found["items"]))
+    check("首页列表包含本人发布商品", any(i["id"] == pid for i in found["items"]))
     mine = c.call("product.mine")["items"]
     check("我的发布仍能看到自己的商品", any(i["id"] == pid for i in mine))
     by_cat = c.call("product.list", category="教材书籍")
@@ -355,7 +355,8 @@ def run_checks(db):
     pid2 = pub2["product_id"]
     detail2 = c.call("product.get", product_id=pid2)["product"]
     check("发布可带图片", detail2.get("image") == fake_img, str(detail2.get("image"))[:20])
-    check("本人首页看不到带图测试台灯", not c.call("product.list", keyword="带图测试台灯")["items"])
+    check("本人首页能看到带图测试台灯", any(
+        i["id"] == pid2 for i in c.call("product.list", keyword="带图测试台灯")["items"]))
     listed = other.call("product.list", keyword="带图测试台灯")["items"]
     check("其他用户列表返回缩略图", listed and listed[0].get("thumb") == fake_thumb)
     check("FTS5 已启用", db.fts_enabled)
@@ -372,7 +373,9 @@ def run_checks(db):
                                        for i in filt))
     st = c.call("product.set_status", product_id=pid2, status="reserved")
     check("卖家标记已预订", st.get("status") == "reserved")
-    check("本人首页看不到自己刚发布/预订的商品", not c.call("product.list", keyword="带图测试台灯")["items"])
+    own_reserved = c.call("product.list", keyword="带图测试台灯")["items"]
+    check("本人在首页仍能看到已预订的自己的商品", any(
+        i["id"] == pid2 and i["status"] == "reserved" for i in own_reserved))
     lst_res = other.call("product.list", keyword="带图测试台灯")["items"]
     check("已预订仍在其他用户列表且带状态", lst_res and lst_res[0]["status"] == "reserved"
           and lst_res[0]["status_text"] == "已预订")
@@ -407,7 +410,7 @@ def run_checks(db):
           parsed)
     sem2 = c.call("search.semantic", query="100 以内的台灯")
     check("语义搜索按意图过滤价格", all(i["price"] <= 100 for i in sem2["items"]) and "intent" in sem2)
-    check("语义搜索也不返回本人商品", all(i["id"] not in (pid, pid2) for i in sem2["items"]))
+    check("语义搜索也不返回本人已售出商品", all(i["id"] not in (pid, pid2) for i in sem2["items"]))
     senti_stats = c.call("stats.sentiment")
     check("卖家情感统计可读", "counts" in senti_stats and "total" in senti_stats)
 

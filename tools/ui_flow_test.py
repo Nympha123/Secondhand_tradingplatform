@@ -92,11 +92,11 @@ def main():
     print("\n[2] 主窗口与商品列表")
     win = MainWindow(client)
     win.show()
-    check("商品网格已加载（登录用户看不到本人 4 件）", wait_until(
-        app, lambda: len(win.home.result.grid._products) == 8),
+    check("商品网格已加载全部12件（含本人4件）", wait_until(
+        app, lambda: len(win.home.result.grid._products) == 12),
           len(win.home.result.grid._products))
-    check("首页不含本人发布", wait_until(app, lambda: all(
-        p["seller_id"] != client.user["id"] for p in win.home.result.grid._products)))
+    check("首页包含本人发布", wait_until(app, lambda: any(
+        p["seller_id"] == client.user["id"] for p in win.home.result.grid._products)))
     check("分类按钮 8 个", len(win.home.chip_group.buttons()) == 8)
 
     print("\n[3] 分类筛选与搜索")
