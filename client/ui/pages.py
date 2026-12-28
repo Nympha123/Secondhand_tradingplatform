@@ -101,8 +101,16 @@ class FilterDialog(QDialog):
         self.setModal(True)
         self.setWindowFlags(Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
         self.setFixedWidth(300)
-        self.dot_field = DotField(self)
-        root = QVBoxLayout(self)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        # 整个下拉内容放进白色方框容器（白底 + 细边），不再露出点线背景
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        card = QFrame()
+        card.setObjectName("FilterCard")
+        card.setStyleSheet(
+            "#FilterCard {background:#FFFFFF;border:1px solid #E1E5E1;border-radius:4px;}")
+        outer.addWidget(card)
+        root = QVBoxLayout(card)
         root.setContentsMargins(20, 16, 20, 16)
         root.setSpacing(10)
 

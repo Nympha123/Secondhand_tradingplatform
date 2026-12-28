@@ -20,8 +20,8 @@ from version import APP_VERSION, APP_VERSION_CODE  # noqa: E402
 BASE = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com"
 RELEASES = ROOT / "mobile" / "releases"
 NOTES = [
-    "我的发布页状态下拉框宽度 110→134px，『全部状态』四字与下拉箭头完整显示",
-    "本次为本地版本 1.4.40（APK versionCode 44），网页端仍等最后统一同步",
+    "推荐好物下拉面板改为白色方框容器（白底+细边、圆角，去掉原来的点线背景）",
+    "本次为本地版本 1.4.41（APK versionCode 45），网页端仍等最后统一同步",
 ]
 
 
