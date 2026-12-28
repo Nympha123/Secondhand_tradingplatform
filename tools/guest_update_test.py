@@ -15,6 +15,7 @@ LIBS = ROOT / ".libs"
 if LIBS.is_dir():
     sys.path.insert(0, str(LIBS))
 
+from PyQt6.QtCore import QPoint  # noqa: E402
 from PyQt6.QtGui import QFont  # noqa: E402
 from PyQt6.QtWidgets import QApplication  # noqa: E402
 
@@ -74,9 +75,19 @@ def main():
     print("\n[1] 登录窗口上的游客入口")
     login = LoginWindow()
     original_cfg = load_config()
-    check("登录窗无服务器输入框且默认固定 127.0.0.1:8888",
-          not hasattr(login, "host_input") and not hasattr(login, "port_input")
-          and login._server() == ("127.0.0.1", 8888))
+    check("登录窗 ID 上方有服务器 IP 输入框并默认 127.0.0.1:8888",
+          hasattr(login, "host_input")
+          and login.host_input.text().strip() == "127.0.0.1"
+          and not hasattr(login, "port_input")
+          and login._server() == ("127.0.0.1", 8888)
+          and login.host_input.mapTo(login, QPoint(0, 0)).y()
+          < login.login_user.mapTo(login, QPoint(0, 0)).y())
+    login.host_input.setText("192.168.1.50")
+    check("登录窗服务器 IP 可手工修改", login._server() == ("192.168.1.50", 8888))
+    login.host_input.setText("http://192.168.1.50:8765/")
+    check("粘贴 HTTP 地址时自动改用桌面 TCP 端口",
+          login._server() == ("192.168.1.50", 8888))
+    login.host_input.setText("127.0.0.1")
     check("config.json 的 client.host 可覆盖局域网服务器地址",
           client_server({"client": {"host": "10.17.52.69", "port": 8888}})
           == ("10.17.52.69", 8888))
@@ -136,7 +147,7 @@ def main():
     print("\n[5] 更新检测基础逻辑")
     check("版本号 is_newer 正常", is_newer("1.4.0", "1.3.0") and is_newer("1.3.1", "1.3.0")
           and not is_newer("1.3.0", "1.3.0") and not is_newer("1.2.9", "1.3.0"))
-    check("版本号为 1.4.50 且 code>=54", APP_VERSION == "1.4.50")
+    check("版本号为 1.4.51 且 code>=55", APP_VERSION == "1.4.51")
     import client.ui.main_window as mw
     from client.ui.login import LoginWindow as _LW  # noqa: F401
     c2 = Client("127.0.0.1", PORT, timeout=5)

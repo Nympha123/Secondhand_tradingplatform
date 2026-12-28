@@ -20,10 +20,9 @@ from version import APP_VERSION, APP_VERSION_CODE  # noqa: E402
 BASE = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com"
 RELEASES = ROOT / "mobile" / "releases"
 NOTES = [
-    "修复 LAN APK 登录页地址仍是 10.0.2.2：构建时用 --api-base 直接注入内置 H5 的默认服务器（不再是 URL 查询参数）",
-    "新版 LAN APK 内置当前热点地址 http://192.168.151.183:8765；旧错误地址若已被保存会被忽略；登录后可改地址",
-    "H5 登录/注册请求增加 8 秒超时和友好提示，连接失败不再一直『请稍候…』",
-    "本次为本地版本 1.4.50（APK versionCode 54），网页端仍等最后统一同步",
+    "桌面登录页 ID 上方新增『服务器 IP』输入框：默认取 config.json 的 client.host（无则 127.0.0.1:8888），可手工修改",
+    "输入 IP 即可；也兼容粘贴 http://IP:8765 地址并自动改用桌面 TCP 端口；登录/注册/游客后保存服务器地址",
+    "本次为本地版本 1.4.51（APK versionCode 55），网页端仍等最后统一同步",
 ]
 
 

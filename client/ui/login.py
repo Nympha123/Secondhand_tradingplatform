@@ -1,4 +1,6 @@
 """登录 / 注册窗口。"""
+from urllib.parse import urlsplit
+
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
                              QPushButton, QStackedWidget, QVBoxLayout, QWidget)
@@ -83,6 +85,21 @@ class LoginWindow(QWidget):
         self.error.setWordWrap(True)
         self.error.setStyleSheet("color:#AA2630; font-size:10pt; min-height:18px;")
         outer.addWidget(self.error)
+
+        server_row = QHBoxLayout()
+        server_row.setSpacing(8)
+        server_label = QLabel("服务器 IP")
+        server_label.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
+        server_label.setFixedWidth(58)
+        self.host_input = QLineEdit(client_server()[0])
+        self.host_input.setPlaceholderText("如 192.168.151.183")
+        self.host_input.setAccessibleName("服务器 IP")
+        self.host_input.setClearButtonEnabled(True)
+        self.host_input.setMinimumHeight(40)
+        server_row.addWidget(server_label)
+        server_row.addWidget(self.host_input, 1)
+        outer.addLayout(server_row)
+        outer.addSpacing(8)
 
         self.stack = QStackedWidget()
         self.stack.addWidget(self._build_login_form())
@@ -186,8 +203,22 @@ class LoginWindow(QWidget):
             self.reg_btn.setText("注册并登录")
 
     def _server(self):
-        # config.json 有 client.host 时用于局域网双机测试；否则保持固定本机 127.0.0.1:8888
-        return client_server()
+        raw = self.host_input.text().strip() if hasattr(self, "host_input") else ""
+        if not raw:
+            raw = FIXED_SERVER_HOST
+        text = raw if "://" in raw else "http://" + raw
+        try:
+            parsed = urlsplit(text)
+            host = parsed.hostname
+            port = parsed.port
+        except ValueError:
+            raise ValueError("服务器 IP 格式不正确，例如 192.168.151.183")
+        if not host:
+            raise ValueError("请输入服务器 IP，例如 192.168.151.183")
+        # 桌面端走 TCP 8888；粘贴了 HTTP 地址（8765）时自动改用桌面端口
+        if not port or port == 8765:
+            port = FIXED_SERVER_PORT
+        return host, int(port)
 
     def _ensure_client(self) -> Client:
         host, port = self._server()
@@ -220,6 +251,7 @@ class LoginWindow(QWidget):
             client.user = data["user"]
             cfg = load_config()
             cfg["server"].update({"host": client.host, "port": client.port})
+            cfg.setdefault("client", {}).update({"host": client.host, "port": client.port})
             save_config(cfg)
             return client
 
@@ -241,6 +273,7 @@ class LoginWindow(QWidget):
             client.user = None
             cfg = load_config()
             cfg["server"].update({"host": client.host, "port": client.port})
+            cfg.setdefault("client", {}).update({"host": client.host, "port": client.port})
             save_config(cfg)
             return client
 
@@ -279,6 +312,7 @@ class LoginWindow(QWidget):
             client.assigned_id = assigned_id
             cfg = load_config()
             cfg["server"].update({"host": client.host, "port": client.port})
+            cfg.setdefault("client", {}).update({"host": client.host, "port": client.port})
             save_config(cfg)
             return client
 
