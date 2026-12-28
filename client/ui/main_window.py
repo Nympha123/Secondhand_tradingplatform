@@ -2,22 +2,45 @@
 import json
 import os
 import urllib.request
+from pathlib import Path
 
-from PyQt6.QtCore import Qt, QTimer, QUrl, pyqtSignal
-from PyQt6.QtGui import QDesktopServices
-from PyQt6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
-                             QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
+from PyQt6.QtCore import Qt, QSize, QTimer, QUrl, pyqtSignal
+from PyQt6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPainterPath, QPixmap
+from PyQt6.QtWidgets import (QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLineEdit,
+                             QMainWindow, QMessageBox, QPushButton, QScrollArea, QStackedWidget,
+                             QVBoxLayout, QWidget)
 
 from client.ui.dialogs import AssistantDialog, DetailDialog, PublishDialog
 from client.ui.pages import (FavoritesPage, HomePage, MessagesPage, MyProductsPage,
                              ProfilePage, SettingsPage)
 from client.ui.tasks import TaskRunner
 from client.ui.theme import ACCENT, ACCENT_SOFT, MUTED, repolish
-from PyQt6.QtGui import QIcon
 from client.ui.visual import ActionButton, DotField, symbol, button_icon, brand_mark, PageSignal
 from client.ui.widgets import Toast, hdivider
 
 NAV_ITEMS = ["首页", "我的收藏", "我的发布", "我的消息", "个人中心", "设置"]
+APP_ICON_FILE = Path(__file__).with_name("app_icon.png")
+
+
+def circular_app_icon(size: int) -> QPixmap:
+    """把程序图标裁成圆形，用于底部悬浮的小易入口。"""
+    src = QPixmap(str(APP_ICON_FILE))
+    if src.isNull():
+        return QPixmap()
+    scaled = src.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                        Qt.TransformationMode.SmoothTransformation)
+    x = max(0, (scaled.width() - size) // 2)
+    y = max(0, (scaled.height() - size) // 2)
+    out = QPixmap(size, size)
+    out.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(out)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    path = QPainterPath()
+    path.addEllipse(0, 0, size, size)
+    painter.setClipPath(path)
+    painter.drawPixmap(0, 0, scaled, x, y, size, size)
+    painter.end()
+    return out
 PAGE_HOME, PAGE_FAVORITES, PAGE_MINE, PAGE_MESSAGES, PAGE_PROFILE, PAGE_SETTINGS = range(6)
 
 
@@ -122,6 +145,40 @@ class MainWindow(QMainWindow):
         self.toast = Toast(central)
         # 极简点线动画背景：铺在整个主窗口纯色底（#F3F4F1）上、卡片与文字下方
         self.dot_field = DotField(central)
+
+        # 小易 AI 客服悬浮入口：程序图标圆形裁切，右下角悬浮
+        self.assistant_fab = QPushButton(central)
+        self.assistant_fab.setFixedSize(60, 60)
+        self.assistant_fab.setIcon(QIcon(circular_app_icon(60)))
+        self.assistant_fab.setIconSize(QSize(60, 60))
+        self.assistant_fab.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.assistant_fab.setToolTip("小易 · AI 客服")
+        self.assistant_fab.setAccessibleName("打开小易 AI 客服")
+        self.assistant_fab.setStyleSheet(
+            "QPushButton {background:transparent;border:none;padding:0;}"
+            "QPushButton:hover {border:2px solid #E3C800;border-radius:31px;}")
+        shadow = QGraphicsDropShadowEffect(self.assistant_fab)
+        shadow.setBlurRadius(22)
+        shadow.setOffset(0, 4)
+        shadow.setColor(QColor(20, 24, 22, 60))
+        self.assistant_fab.setGraphicsEffect(shadow)
+        self.assistant_fab.clicked.connect(self.open_assistant)
+        self.assistant_fab.show()
+        self._place_assistant_fab()
+
+    def _place_assistant_fab(self):
+        fab = getattr(self, "assistant_fab", None)
+        central = self.centralWidget()
+        if fab is None or central is None:
+            return
+        margin = 24
+        fab.move(central.width() - fab.width() - margin,
+                 central.height() - fab.height() - margin)
+        fab.raise_()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._place_assistant_fab()
 
     def _build_header(self) -> QWidget:
         header = QWidget()
@@ -245,14 +302,6 @@ class MainWindow(QMainWindow):
         layout.addStretch(1)
         layout.addWidget(hdivider())
         layout.addSpacing(6)
-
-        ai = QPushButton("    AI 客服")
-        ai.setProperty("role", "nav")
-        ai.setFixedHeight(40)
-        ai.setCursor(Qt.CursorShape.PointingHandCursor)
-        button_icon(ai, "AI 客服")
-        ai.clicked.connect(self.open_assistant)
-        layout.addWidget(ai)
 
         update = QPushButton("    检查更新")
         update.setProperty("role", "nav")
@@ -450,7 +499,7 @@ class MainWindow(QMainWindow):
 
     def open_assistant(self):
         if self.is_guest:
-            self.toast.show_text("游客模式仅支持浏览，登录后可使用 AI 客服")
+            self.toast.show_text("游客模式仅支持浏览，登录后可以找小易咨询")
             return
         dialog = AssistantDialog(self.client, parent=self)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)

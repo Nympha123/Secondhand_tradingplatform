@@ -1,33 +1,33 @@
 {
-  "version": "1.4.7",
-  "version_code": 11,
+  "version": "1.4.8",
+  "version_code": 12,
   "released_at": "2026-12-28",
   "notes": [
-    "首页不再显示本人发布的商品（登录用户列表中排除 seller_id=自己；游客仍可看到全部；我的发布/收藏/详情不受影响）",
-    "语义搜索同样排除本人发布的商品",
-    "保留极简点线背景、首页筛选合并按钮、去掉刷新按钮、数字 ID 等前序改动",
-    "本次为本地版本 1.4.7（APK versionCode 11），网页端仍等最后统一同步"
+    "AI 客服改名为「小易」：对话框标题、头像/问候语、消息气泡署名、游客提示同步更新",
+    "AI 客服入口从侧边栏移到右下角悬浮按钮：用程序 icon 的圆形裁切，带阴影，悬停有黄色细边",
+    "保留首页排除本人商品、点线背景、筛选合并、数字 ID 等前序改动",
+    "本次为本地版本 1.4.8（APK versionCode 12），网页端仍等最后统一同步"
   ],
   "web_url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/",
   "web": {
-    "version": "1.4.7",
+    "version": "1.4.8",
     "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/"
   },
   "windows": {
-    "version": "1.4.7",
-    "version_code": 11,
-    "file": "CampusTrade-1.4.7-Windows.exe",
-    "size": 36020087,
-    "sha256": "183c1e8cc26f4901e6f9e5355313a37e34ef969475e9f64d9d79b3a4c29e6cc0",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.7-Windows.exe"
+    "version": "1.4.8",
+    "version_code": 12,
+    "file": "CampusTrade-1.4.8-Windows.exe",
+    "size": 36021435,
+    "sha256": "7419f73ea8086fed9af63b90a72c2a91e43aa953e734a67280d14996fd86875c",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.8-Windows.exe"
   },
   "android": {
-    "version": "1.4.7",
-    "version_code": 11,
-    "file": "CampusTradeMobile-1.4.7.apk",
+    "version": "1.4.8",
+    "version_code": 12,
+    "file": "CampusTradeMobile-1.4.8.apk",
     "size": 533441,
-    "sha256": "f6c903fcf6616723d71d25529363dfe04d1feaf61a6fb5575cdd8cf6d6227995",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.7.apk"
+    "sha256": "f373d171494c5012619e69436db4cc944dadc066462a73b3f203865f5b46079b",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.8.apk"
   },
   "local": {
     "available": true,

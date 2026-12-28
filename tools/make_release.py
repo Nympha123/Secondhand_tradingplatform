@@ -20,10 +20,10 @@ from version import APP_VERSION, APP_VERSION_CODE  # noqa: E402
 BASE = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com"
 RELEASES = ROOT / "mobile" / "releases"
 NOTES = [
-    "首页不再显示本人发布的商品（登录用户列表中排除 seller_id=自己；游客仍可看到全部；我的发布/收藏/详情不受影响）",
-    "语义搜索同样排除本人发布的商品",
-    "保留极简点线背景、首页筛选合并按钮、去掉刷新按钮、数字 ID 等前序改动",
-    "本次为本地版本 1.4.7（APK versionCode 11），网页端仍等最后统一同步",
+    "AI 客服改名为「小易」：对话框标题、头像/问候语、消息气泡署名、游客提示同步更新",
+    "AI 客服入口从侧边栏移到右下角悬浮按钮：用程序 icon 的圆形裁切，带阴影，悬停有黄色细边",
+    "保留首页排除本人商品、点线背景、筛选合并、数字 ID 等前序改动",
+    "本次为本地版本 1.4.8（APK versionCode 12），网页端仍等最后统一同步",
 ]
 
 

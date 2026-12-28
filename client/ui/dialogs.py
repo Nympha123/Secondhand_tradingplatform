@@ -1,4 +1,4 @@
-"""发布商品、商品详情、AI 客服三个对话框。"""
+"""发布商品、商品详情、小易 AI 客服等对话框。"""
 import base64
 
 from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
@@ -749,14 +749,14 @@ class AssistantDialog(_BaseDialog):
         super().__init__(parent)
         self.client = client
         self.product = product or {}
-        self.setWindowTitle("AI 客服")
+        self.setWindowTitle("小易")
         self.setFixedSize(460, 620)
         self._build()
-        greeting = ("你好，我是校园易物的 AI 助手。交易流程、商品情况、售后规则都可以问我～")
+        greeting = ("你好，我是小易，校园易物的 AI 助手。交易流程、商品情况、售后规则都可以问我～")
         if self.product.get("title"):
-            greeting = (f"你好，我是校园易物的 AI 助手。关于「{self.product['title']}」"
+            greeting = (f"你好，我是小易。关于「{self.product['title']}」"
                         "或交易流程，有什么想问的？")
-        self._add_bubble(greeting, mine=False, name="AI 助手")
+        self._add_bubble(greeting, mine=False, name="小易")
 
     def _build(self):
         root = QVBoxLayout(self)
@@ -764,14 +764,14 @@ class AssistantDialog(_BaseDialog):
         root.setSpacing(10)
 
         head = QHBoxLayout()
-        avatar = QLabel("AI")
+        avatar = QLabel("易")
         avatar.setFixedSize(36, 36)
         avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
         avatar.setStyleSheet("background:#ECEFEB; color:#181B1D; border-radius:10px; font-size:14pt;")
         head.addWidget(avatar)
         head_text = QVBoxLayout()
         head_text.setSpacing(1)
-        name = QLabel("AI 客服")
+        name = QLabel("小易")
         name.setStyleSheet("font-weight:600; font-size:11pt;")
         self.source_label = QLabel("本地知识库兜底")
         self.source_label.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
@@ -849,12 +849,12 @@ class AssistantDialog(_BaseDialog):
         self.send_btn.setEnabled(True)
         self.send_btn.setText("发送")
         self.source_label.setText("来自大模型" if data.get("source") == "ai" else "本地知识库兜底")
-        self._add_bubble(data.get("answer", ""), mine=False, name="AI 助手")
+        self._add_bubble(data.get("answer", ""), mine=False, name="小易")
 
     def _on_error(self, code, message):
         self.send_btn.setEnabled(True)
         self.send_btn.setText("发送")
-        self._add_bubble(message, mine=False, name="AI 助手")
+        self._add_bubble(message, mine=False, name="小易")
 
     def _add_bubble(self, text, mine, name=""):
         bubble = ChatBubble(text, mine, name)
