@@ -1,5 +1,5 @@
 """登录 / 注册窗口。"""
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
                              QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
@@ -30,11 +30,32 @@ class LoginWindow(QWidget):
 
 
         self.login_user.setFocus()
+        QTimer.singleShot(0, self._place_form_version)
+
+    def _place_form_version(self):
+        """把版本号+黄线绝对定位到白色表单区右下角（比原先再靠右、靠下）。"""
+        label = getattr(self, "version_label", None)
+        bar = getattr(self, "version_bar", None)
+        wrap = getattr(self, "_form_wrap", None)
+        if label is None or bar is None or wrap is None:
+            return
+        label.adjustSize()
+        bar_bottom = wrap.height() - 16
+        bar.move(wrap.width() - 22 - bar.width(), bar_bottom - bar.height())
+        label.move(bar.x() - 7 - label.width(),
+                   bar_bottom - label.height() + (bar.height() - label.height()) // 2)
+        label.raise_()
+        bar.raise_()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._place_form_version()
 
     # ------------------------------------------------------------------ 表单区
     def _build_form(self) -> QWidget:
         wrap = QWidget()
         wrap.setObjectName("LoginForm")
+        self._form_wrap = wrap
         outer = QVBoxLayout(wrap)
         outer.setContentsMargins(46, 47, 46, 36)
         outer.setSpacing(0)
@@ -69,20 +90,15 @@ class LoginWindow(QWidget):
         outer.addWidget(self.stack)
         outer.addStretch(1)
 
-        server_row = QHBoxLayout()
-        server_row.setSpacing(6)
-        server_row.addStretch(1)
-        # 白色表单区右下角：版本号 + 黄色竖线（服务器地址已固定在插画右下角显示）
+        # 白色表单区右下角：版本号 + 黄色竖线；不放进布局，单独绝对定位到更靠右下的位置
         from version import APP_VERSION
-        version = QLabel(f"V {APP_VERSION}")
-        version.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
-        version.setAccessibleName(f"客户端版本 V {APP_VERSION}")
-        server_row.addWidget(version)
-        version_bar = QFrame()
-        version_bar.setFixedSize(2, 15)
-        version_bar.setStyleSheet(f"background:{SIGNAL}; border:none;")
-        server_row.addWidget(version_bar, 0, Qt.AlignmentFlag.AlignVCenter)
-        outer.addLayout(server_row)
+        self.version_label = QLabel(f"V {APP_VERSION}", wrap)
+        self.version_label.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
+        self.version_label.setAccessibleName(f"客户端版本 V {APP_VERSION}")
+        self.version_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.version_bar = QFrame(wrap)
+        self.version_bar.setFixedSize(2, 15)
+        self.version_bar.setStyleSheet(f"background:{SIGNAL}; border:none;")
 
         self.tab_login.clicked.connect(lambda: self._switch_tab(0))
         self.tab_register.clicked.connect(lambda: self._switch_tab(1))

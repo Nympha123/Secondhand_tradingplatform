@@ -178,7 +178,7 @@ class CampusPanel(QWidget):
             label(p,37,134,"校园易物",55,TEXT,3,True)
             label(p,41,169,"校园二手交易平台",16,TEXT,3)
             from config import FIXED_SERVER_HOST, FIXED_SERVER_PORT
-            label(p,470,620,f"/ {FIXED_SERVER_HOST}.{FIXED_SERVER_PORT}",12,"#C9D2CE",1,False,False,True)
+            label(p,470,622,f"/ {FIXED_SERVER_HOST}.{FIXED_SERVER_PORT}",12,"#C9D2CE",1,False,False,True)
 
 
 def ease(x):
