@@ -166,6 +166,17 @@ def main():
     before = assistant.chat_layout.count()
     assistant.ask("可以退货吗")
     check("客服给出回答", wait_until(app, lambda: assistant.chat_layout.count() >= before + 2))
+    check("推荐追问随当前对话自动切换", wait_until(
+        app, lambda: any("退" in b.text() or "凭证" in b.text() or "瑕疵" in b.text()
+                         for b in assistant._suggestion_buttons)),
+        [b.text() for b in assistant._suggestion_buttons])
+    first_suggestions = [b.text() for b in assistant._suggestion_buttons]
+    assistant.ask("可以当面交易吗")
+    check("第二类问题后推荐继续变化", wait_until(
+        app, lambda: [b.text() for b in assistant._suggestion_buttons] != first_suggestions
+        and any("见面" in b.text() or "时间" in b.text() or "当面" in b.text()
+                or "验货" in b.text() for b in assistant._suggestion_buttons)),
+        [b.text() for b in assistant._suggestion_buttons])
     assistant.close()
 
     print("\n[8] 设置页")

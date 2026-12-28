@@ -106,7 +106,7 @@ def main():
     assistant.ask("这个鼠标成色怎么样？可以当面交易吗？")
     wait_until(lambda: assistant.chat_layout.count() >= 4, 60)
     wait(600)
-    print("assistant source:", assistant.source_label.text())
+    print("assistant suggestions:", [b.text() for b in assistant._suggestion_buttons])
     assistant.grab().save(str(OUT / "11_assistant.png"))
     assistant.close()
 

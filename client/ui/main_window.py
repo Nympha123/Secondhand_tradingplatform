@@ -2,10 +2,9 @@
 import json
 import os
 import urllib.request
-from pathlib import Path
 
 from PyQt6.QtCore import Qt, QSize, QTimer, QUrl, pyqtSignal
-from PyQt6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPainterPath, QPixmap
+from PyQt6.QtGui import QColor, QDesktopServices, QIcon
 from PyQt6.QtWidgets import (QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLineEdit,
                              QMainWindow, QMessageBox, QPushButton, QScrollArea, QStackedWidget,
                              QVBoxLayout, QWidget)
@@ -15,32 +14,11 @@ from client.ui.pages import (FavoritesPage, HomePage, MessagesPage, MyProductsPa
                              ProfilePage, SettingsPage)
 from client.ui.tasks import TaskRunner
 from client.ui.theme import ACCENT, ACCENT_SOFT, MUTED, repolish
-from client.ui.visual import ActionButton, DotField, symbol, button_icon, brand_mark, PageSignal
+from client.ui.visual import (ActionButton, DotField, circular_app_icon, symbol,
+                               button_icon, brand_mark, PageSignal)
 from client.ui.widgets import Toast, hdivider
 
 NAV_ITEMS = ["首页", "我的收藏", "我的发布", "我的消息", "个人中心", "设置"]
-APP_ICON_FILE = Path(__file__).with_name("app_icon.png")
-
-
-def circular_app_icon(size: int) -> QPixmap:
-    """把程序图标裁成圆形，用于底部悬浮的小易入口。"""
-    src = QPixmap(str(APP_ICON_FILE))
-    if src.isNull():
-        return QPixmap()
-    scaled = src.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                        Qt.TransformationMode.SmoothTransformation)
-    x = max(0, (scaled.width() - size) // 2)
-    y = max(0, (scaled.height() - size) // 2)
-    out = QPixmap(size, size)
-    out.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(out)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    path = QPainterPath()
-    path.addEllipse(0, 0, size, size)
-    painter.setClipPath(path)
-    painter.drawPixmap(0, 0, scaled, x, y, size, size)
-    painter.end()
-    return out
 PAGE_HOME, PAGE_FAVORITES, PAGE_MINE, PAGE_MESSAGES, PAGE_PROFILE, PAGE_SETTINGS = range(6)
 
 

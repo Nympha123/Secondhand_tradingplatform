@@ -7,7 +7,7 @@ from PyQt6.QtWidgets import (QDialog, QDoubleSpinBox, QFileDialog, QFrame, QGrid
                              QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
                              QSizePolicy, QTextEdit, QVBoxLayout, QWidget)
 
-from client.ui.visual import ActionButton, DotField, symbol
+from client.ui.visual import ActionButton, DotField, circular_app_icon, symbol
 from PyQt6.QtGui import QIcon
 from client.ui.tasks import TaskRunner
 from client.ui.theme import CATEGORY_COLORS, MUTED, PRICE, repolish
@@ -743,12 +743,35 @@ class DetailDialog(_BaseDialog):
         self.accept()
 
 
-# ---------------------------------------------------------------- AI 客服
+# ---------------------------------------------------------------- 小易 AI 客服
 class AssistantDialog(_BaseDialog):
+    # (触发关键词, 可能追问) —— 根据当前这一轮问答里的关键词自动切换
+    _SUGGESTION_RULES = [
+        (("当面", "面交", "见面", "自提", "地点", "在哪", "哪里"), [
+            "在哪里面交？", "什么时候方便？", "需要当场验货吗？", "可以当面付款吗？"]),
+        (("便宜", "价格", "优惠", "砍价", "小刀", "最低", "降价", "多少钱"), [
+            "最低多少能出？", "可以包邮吗？", "还有优惠吗？", "能走担保吗？"]),
+        (("退货", "退款", "售后", "坏了", "维修", "保修", "质量", "退换"), [
+            "有问题能退吗？", "多久内可退换？", "要保留什么凭证？", "能拍下瑕疵吗？"]),
+        (("快递", "发货", "邮寄", "运费", "物流", "几天", "多久能到"), [
+            "运费谁承担？", "大概几天能到？", "能指定快递吗？", "发货前能拍视频吗？"]),
+        (("成色", "瑕疵", "磨损", "新旧", "划痕", "使用痕迹", "用了多久"), [
+            "能多拍细节图吗？", "有维修过吗？", "配件齐全吗？", "用了多久了？"]),
+        (("付款", "支付", "安全", "骗子", "担保", "定金", "先款"), [
+            "能走平台担保吗？", "怎么确认安全？", "可以当面付款吗？", "能先验货吗？"]),
+        (("还在", "在售", "卖了", "出售", "库存", "有没有货"), [
+            "现在还在吗？", "什么时候能交易？", "能再拍实拍图吗？", "能便宜一点吗？"]),
+        ((), ["能便宜一点吗？", "可以当面交易吗？", "现在还在吗？", "能多拍细节图吗？"]),
+    ]
+
     def __init__(self, client, product=None, parent=None):
         super().__init__(parent)
         self.client = client
         self.product = product or {}
+        self._suggestion_serial = 0
+        self._suggestion_topic = None
+        self._last_question = ""
+        self._suggestion_buttons = []
         self.setWindowTitle("小易")
         self.setFixedSize(460, 620)
         self._build()
@@ -757,6 +780,7 @@ class AssistantDialog(_BaseDialog):
             greeting = (f"你好，我是小易。关于「{self.product['title']}」"
                         "或交易流程，有什么想问的？")
         self._add_bubble(greeting, mine=False, name="小易")
+        self._set_suggestions(["怎么当面交易？", "价格能便宜吗？", "可以退货吗？"])
 
     def _build(self):
         root = QVBoxLayout(self)
@@ -764,19 +788,17 @@ class AssistantDialog(_BaseDialog):
         root.setSpacing(10)
 
         head = QHBoxLayout()
-        avatar = QLabel("易")
+        avatar = QLabel()
         avatar.setFixedSize(36, 36)
         avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        avatar.setStyleSheet("background:#ECEFEB; color:#181B1D; border-radius:10px; font-size:14pt;")
+        avatar.setPixmap(circular_app_icon(36))
+        avatar.setAccessibleName("小易头像")
         head.addWidget(avatar)
         head_text = QVBoxLayout()
         head_text.setSpacing(1)
         name = QLabel("小易")
         name.setStyleSheet("font-weight:600; font-size:11pt;")
-        self.source_label = QLabel("本地知识库兜底")
-        self.source_label.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
         head_text.addWidget(name)
-        head_text.addWidget(self.source_label)
         head.addLayout(head_text)
         head.addStretch(1)
         root.addLayout(head)
@@ -794,12 +816,14 @@ class AssistantDialog(_BaseDialog):
 
         quick = QHBoxLayout()
         quick.setSpacing(6)
-        for text in ("怎么当面交易？", "价格能便宜吗？", "可以退货吗？"):
-            btn = QPushButton(text)
+        self._suggestion_buttons = []
+        for _ in range(3):
+            btn = QPushButton("")
             btn.setProperty("role", "chip")
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.clicked.connect(lambda _, q=text: self.ask(q))
+            btn.clicked.connect(lambda _, b=btn: self.ask(b.text()))
             quick.addWidget(btn)
+            self._suggestion_buttons.append(btn)
         quick.addStretch(1)
         root.addLayout(quick)
 
@@ -835,6 +859,7 @@ class AssistantDialog(_BaseDialog):
         question = (question or "").strip()
         if not question:
             return
+        self._last_question = question
         self.input.clear()
         self._add_bubble(question, mine=True)
         self.send_btn.setEnabled(False)
@@ -848,13 +873,45 @@ class AssistantDialog(_BaseDialog):
     def _on_answer(self, data):
         self.send_btn.setEnabled(True)
         self.send_btn.setText("发送")
-        self.source_label.setText("来自大模型" if data.get("source") == "ai" else "本地知识库兜底")
-        self._add_bubble(data.get("answer", ""), mine=False, name="小易")
+        answer = data.get("answer", "")
+        self._add_bubble(answer, mine=False, name="小易")
+        self._update_suggestions(self._last_question, answer)
 
     def _on_error(self, code, message):
         self.send_btn.setEnabled(True)
         self.send_btn.setText("发送")
         self._add_bubble(message, mine=False, name="小易")
+        self._update_suggestions(self._last_question, message)
+
+    def _set_suggestions(self, items):
+        for btn, text in zip(self._suggestion_buttons, items):
+            btn.setText(text)
+            btn.setToolTip(text)
+            btn.setVisible(bool(text))
+
+    @classmethod
+    def _suggestion_topic_of(cls, text):
+        for index, (keys, _) in enumerate(cls._SUGGESTION_RULES):
+            if keys and any(k in text for k in keys):
+                return index
+        return None
+
+    def _update_suggestions(self, question, answer):
+        """按这一轮问答的关键词切到相应的追问池，并在同话题下轮换。"""
+        topic = self._suggestion_topic_of(question or "")
+        if topic is None:
+            topic = self._suggestion_topic_of(answer or "")
+        if topic is None:
+            default_index = len(self._SUGGESTION_RULES) - 1
+            topic = self._suggestion_topic if self._suggestion_topic is not None else default_index
+        if topic != self._suggestion_topic:
+            self._suggestion_topic = topic
+            self._suggestion_serial = 0
+        pool = self._SUGGESTION_RULES[topic][1]
+        offset = self._suggestion_serial
+        self._suggestion_serial += 1
+        count = len(pool)
+        self._set_suggestions([pool[(offset + i) % count] for i in range(3)])
 
     def _add_bubble(self, text, mine, name=""):
         bubble = ChatBubble(text, mine, name)

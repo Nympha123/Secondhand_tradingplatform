@@ -1,33 +1,34 @@
 {
-  "version": "1.4.8",
-  "version_code": 12,
+  "version": "1.4.9",
+  "version_code": 13,
   "released_at": "2026-12-28",
   "notes": [
-    "AI 客服改名为「小易」：对话框标题、头像/问候语、消息气泡署名、游客提示同步更新",
-    "AI 客服入口从侧边栏移到右下角悬浮按钮：用程序 icon 的圆形裁切，带阴影，悬停有黄色细边",
-    "保留首页排除本人商品、点线背景、筛选合并、数字 ID 等前序改动",
-    "本次为本地版本 1.4.8（APK versionCode 12），网页端仍等最后统一同步"
+    "小易头像改用程序 icon 的圆形裁切（与悬浮入口同款）",
+    "去掉小易标题下的「本地知识库兜底 / 来自大模型」来源文字",
+    "对话框底部三个推荐追问会按当前问答主题自动切换（面交/价格/退货/快递/成色/付款/在售等），同话题下轮换",
+    "保留小易悬浮入口、首页排除本人、点线背景、筛选合并、数字 ID 等前序改动",
+    "本次为本地版本 1.4.9（APK versionCode 13），网页端仍等最后统一同步"
   ],
   "web_url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/",
   "web": {
-    "version": "1.4.8",
+    "version": "1.4.9",
     "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/"
   },
   "windows": {
-    "version": "1.4.8",
-    "version_code": 12,
-    "file": "CampusTrade-1.4.8-Windows.exe",
-    "size": 36021435,
-    "sha256": "7419f73ea8086fed9af63b90a72c2a91e43aa953e734a67280d14996fd86875c",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.8-Windows.exe"
+    "version": "1.4.9",
+    "version_code": 13,
+    "file": "CampusTrade-1.4.9-Windows.exe",
+    "size": 36024330,
+    "sha256": "25b7031d136464be7563098b3f1e399984240d3a7eca66732983fab346c2a4d7",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.9-Windows.exe"
   },
   "android": {
-    "version": "1.4.8",
-    "version_code": 12,
-    "file": "CampusTradeMobile-1.4.8.apk",
+    "version": "1.4.9",
+    "version_code": 13,
+    "file": "CampusTradeMobile-1.4.9.apk",
     "size": 533441,
-    "sha256": "f373d171494c5012619e69436db4cc944dadc066462a73b3f203865f5b46079b",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.8.apk"
+    "sha256": "7cc158216f79acbe54b81bc86ff761140f487dcf709c7cd3b269b7da99ed511a",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.9.apk"
   },
   "local": {
     "available": true,

@@ -3,7 +3,7 @@ import os
 import math
 from pathlib import Path
 from PyQt6.QtCore import Qt, QPointF, QRectF, QSize, QTimer, QElapsedTimer, QVariantAnimation, QEasingCurve
-from PyQt6.QtGui import QPainter, QPen, QFont, QColor, QPixmap, QIcon, QPolygonF
+from PyQt6.QtGui import QPainter, QPainterPath, QPen, QFont, QColor, QPixmap, QIcon, QPolygonF
 from PyQt6.QtWidgets import QWidget, QLabel, QPushButton
 from PyQt6.QtSvg import QSvgRenderer
 from client.ui.theme import SIGNAL, TEXT, MUTED
@@ -456,3 +456,27 @@ class DotField(QWidget):
             for k, (x, y) in enumerate(pts):
                 r = 2.4 if k % 5 == 0 else 1.7
                 p.drawEllipse(QPointF(x, y), r, r)
+
+
+APP_ICON_FILE = Path(__file__).with_name("app_icon.png")
+
+
+def circular_app_icon(size: int) -> QPixmap:
+    """程序 app_icon.png 的圆形裁切版本（悬浮按钮与小易头像共用）。"""
+    src = QPixmap(str(APP_ICON_FILE))
+    if src.isNull():
+        return QPixmap()
+    scaled = src.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                        Qt.TransformationMode.SmoothTransformation)
+    x = max(0, (scaled.width() - size) // 2)
+    y = max(0, (scaled.height() - size) // 2)
+    out = QPixmap(size, size)
+    out.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(out)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    path = QPainterPath()
+    path.addEllipse(0, 0, size, size)
+    painter.setClipPath(path)
+    painter.drawPixmap(0, 0, scaled, x, y, size, size)
+    painter.end()
+    return out
