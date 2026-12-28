@@ -5,7 +5,7 @@ from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox
 
 from client.net import Client
 from client.ui.tasks import TaskRunner
-from client.ui.theme import ACCENT, MUTED, repolish
+from client.ui.theme import ACCENT, MUTED, SIGNAL, repolish
 from config import load_config, save_config
 
 from client.ui.visual import ActionButton, CampusPanel
@@ -93,6 +93,16 @@ class LoginWindow(QWidget):
         server_row.addWidget(colon)
         server_row.addWidget(self.port_input)
         server_row.addStretch(1)
+        # 白色表单区右下角：版本号 + 黄色竖线
+        from version import APP_VERSION
+        version = QLabel(f"V {APP_VERSION}")
+        version.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
+        version.setAccessibleName(f"客户端版本 V {APP_VERSION}")
+        server_row.addWidget(version)
+        version_bar = QFrame()
+        version_bar.setFixedSize(2, 15)
+        version_bar.setStyleSheet(f"background:{SIGNAL}; border:none;")
+        server_row.addWidget(version_bar, 0, Qt.AlignmentFlag.AlignVCenter)
         outer.addLayout(server_row)
 
         self.tab_login.clicked.connect(lambda: self._switch_tab(0))

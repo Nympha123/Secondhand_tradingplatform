@@ -178,9 +178,6 @@ class CampusPanel(QWidget):
             p.fillRect(39,125,236,14,QColor(SIGNAL))
             label(p,37,134,"校园易物",55,TEXT,3,True)
             label(p,41,169,"校园二手交易平台",16,TEXT,3)
-            p.fillRect(40,603,34,4,QColor(SIGNAL))
-            from version import APP_VERSION
-            label(p,470,620,f"v{APP_VERSION}",12,"#C9D2CE",1,False,False,True)
 
 
 def ease(x):
