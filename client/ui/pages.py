@@ -5,7 +5,7 @@ from PyQt6.QtCore import Qt, QSize, QPoint, QRectF, QBuffer, QByteArray, QIODevi
 from PyQt6.QtGui import QDesktopServices, QIcon, QPainter, QPainterPath, QPixmap
 from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QDialog, QFileDialog, QFrame, QGridLayout,
                              QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
-                             QScrollArea, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
+                             QScrollArea, QSizePolicy, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
 from client.ui import theme
 from client.ui.tasks import TaskRunner
@@ -243,6 +243,21 @@ class HomePage(QWidget):
         head.addWidget(self.sort_filter_btn)
         root.addLayout(head)
 
+        # 语义搜索结果说明单独占一整行，做成自适应宽度的提示框（不再挤在标题右侧）
+        self.semantic_box = QFrame()
+        self.semantic_box.setObjectName("AIInsightBox")
+        self.semantic_box.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        insight_layout = QVBoxLayout(self.semantic_box)
+        insight_layout.setContentsMargins(16, 11, 16, 11)
+        insight_layout.setSpacing(0)
+        self.semantic_label = QLabel("")
+        self.semantic_label.setObjectName("AIInsightLabel")
+        self.semantic_label.setWordWrap(True)
+        self.semantic_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        insight_layout.addWidget(self.semantic_label)
+        self.semantic_box.hide()
+        root.addWidget(self.semantic_box)
+
 
         self.result = ResultArea()
         self.result.product_clicked.connect(self.product_clicked)
@@ -307,9 +322,11 @@ class HomePage(QWidget):
         self._update_filter_label()
         self.result.show_loading()
         self.subtitle.setText("")
+        self.semantic_box.hide()
         if self.semantic:
             self.title.setText("语义搜索")
-            self.subtitle.setText(f"“{self.keyword}”—— 正在理解需求…")
+            self.semantic_label.setText(f"“{self.keyword}”—— 正在理解需求…")
+            self.semantic_box.show()
             self.tasks.run(lambda: self.client.call("search.semantic", query=self.keyword),
                            self._on_semantic, self._on_error)
             return
@@ -350,12 +367,17 @@ class HomePage(QWidget):
             bits.append(f"≥¥{float(intent['min_price']):g}")
         if intent.get("max_price") is not None:
             bits.append(f"≤¥{float(intent['max_price']):g}")
-        self.subtitle.setText(f"{len(items)} 条 · {source} · 理解为：" + " ".join(bits))
+        self.semantic_label.setText(f"{len(items)} 条 · {source} · 理解为：" + " ".join(bits))
+        self.semantic_box.show()
         self.result.show_items(items, "没有理解你的需求", "试着描述得更具体一些，例如“300 以内九成新的耳机”",
                                empty_art=SearchOrbit)
 
     def _on_error(self, code, message):
-        self.subtitle.setText(message)
+        if self.semantic:
+            self.semantic_label.setText(message)
+            self.semantic_box.show()
+        else:
+            self.subtitle.setText(message)
         self.result.show_items([], "加载失败", message)
 
 

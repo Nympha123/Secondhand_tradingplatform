@@ -18,6 +18,8 @@ QMainWindow,QDialog {background:@bg;}
 #Header {border-bottom:1px solid @line;}
 #Card,#Panel {background:@card;border:1px solid @line;border-radius:4px;}
 #Card:hover {border-color:@text;}
+#AIInsightBox {background:@soft;border:1px solid @line;border-radius:4px;}
+#AIInsightLabel {color:@text;font-size:10.5pt;}
 #H1 {font-size:20pt;font-weight:800;}
 #H2 {font-size:13pt;font-weight:700;}
 #Muted {color:@muted;}

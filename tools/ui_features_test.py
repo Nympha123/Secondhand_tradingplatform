@@ -176,6 +176,18 @@ def main():
         lambda: win.home.category == "全部" and win.home.sort == "new"
         and len(win.home.result.grid._products) == 12))
 
+    print("\n[1a] 语义搜索提示框")
+    win.home.apply_search("台灯", semantic=True)
+    check("语义搜索说明单独占整行提示框", wait_until(
+        lambda: win.home.semantic_box.isVisible()
+        and "理解为" in win.home.semantic_label.text()
+        and win.home.semantic_box.width() > win.home.width() * 0.8),
+          (win.home.semantic_box.width(), win.home.width(), win.home.semantic_label.text()))
+    win.home.reset()
+    check("重置后隐藏语义提示框并恢复商品", wait_until(
+        lambda: not win.home.semantic_box.isVisible()
+        and len(win.home.result.grid._products) == 12))
+
     print("\n[1b] 小易独立页面")
     win.switch_page(6)
     app.processEvents()
