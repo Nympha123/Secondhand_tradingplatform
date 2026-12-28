@@ -19,8 +19,8 @@ public class MainActivity extends Activity {
     /** 部署在 CloudBase 云托管的公网地址；打不开时回退到 APK 内置离线页。 */
     private static final String CLOUD_URL = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/";
     private static final String LOCAL_URL = "file:///android_asset/www/index.html";
-    private static final int APP_VERSION_CODE = 30;
-    private static final String APP_VERSION_NAME = "1.4.26";
+    private static final int APP_VERSION_CODE = 31;
+    private static final String APP_VERSION_NAME = "1.4.27";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {

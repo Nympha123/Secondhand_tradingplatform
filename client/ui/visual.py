@@ -66,6 +66,9 @@ def reduced():
     return False
 
 
+ORBIT_GREY = "#B0B9B7"
+
+
 class EmptyOrbit(QWidget):
     """空状态循环轨道：点阵、细线轨道、中央图标与两颗绕轨道循环移动的光点。"""
 
@@ -75,7 +78,7 @@ class EmptyOrbit(QWidget):
         super().__init__(parent)
         self.setFixedHeight(148)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.icon = symbol(self.symbol_key, 36, "#343B3E")
+        self.icon = symbol(self.symbol_key, 36, ORBIT_GREY)
         self.motion = QVariantAnimation(self)
         self.motion.setDuration(4600)
         self.motion.setStartValue(0.0)
@@ -112,7 +115,7 @@ class EmptyOrbit(QWidget):
             p.drawPixmap(-18, -18, self.icon)
             p.rotate(-12)
             p.setBrush(Qt.BrushStyle.NoBrush)
-            p.setPen(QPen(QColor("#B0B9B7"), 1))
+            p.setPen(QPen(QColor(ORBIT_GREY), 1))
             p.drawEllipse(QPointF(), 100, 34)
             p.setPen(QPen(QColor("#CFD5D2"), 1))
             p.drawArc(QRectF(-123, -46, 246, 92), 16*18, 16*93)

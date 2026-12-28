@@ -20,10 +20,10 @@ from version import APP_VERSION, APP_VERSION_CODE  # noqa: E402
 BASE = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com"
 RELEASES = ROOT / "mobile" / "releases"
 NOTES = [
-    "搜索栏内放大镜与 AI 图标由内置 QAction 改为栏内自绘按钮：图标 20→24px，并整体左移",
-    "图标右缘距搜索栏右边界约 12px（约为半个 24px 图标）；两图标之间约留 10px 视觉间距",
-    "点击放大镜普通搜索、点击 AI 图标语义搜索不变；悬停/按下浅灰圆底",
-    "本次为本地版本 1.4.26（APK versionCode 30），网页端仍等最后统一同步",
+    "空状态轨道：中央图标（爱心/发布/消息/搜索）颜色从深灰 #343B3E 改为与轨道椭圆的灰色 #B0B9B7 一致",
+    "统一常量 ORBIT_GREY 同时用于图标和椭圆，保证颜色一致",
+    "保留搜索栏大图标、线框三横线、空状态循环动画等前序改动",
+    "本次为本地版本 1.4.27（APK versionCode 31），网页端仍等最后统一同步",
 ]
 
 
