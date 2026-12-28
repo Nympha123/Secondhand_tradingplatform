@@ -63,10 +63,12 @@ QPushButton[role="tab"]:checked {border-bottom:3px solid @signal;color:@text;fon
 QPushButton:disabled,QPushButton[role]:disabled,QLineEdit:disabled,QComboBox:disabled,QSpinBox:disabled,QTextEdit:disabled {
  background:#E7EAE7;border:1px dashed #929A97;color:#565D60;}
 QScrollArea,QScrollArea > QWidget > QWidget {border:none;background:transparent;}
-QScrollBar:vertical {background:transparent;width:9px;margin:0;}
-QScrollBar:horizontal {background:transparent;height:9px;margin:0;}
-QScrollBar::handle {background:#B6BDB9;border-radius:3px;min-height:28px;min-width:28px;}
-QScrollBar::handle:hover {background:@muted;}
+QScrollBar:vertical {background:transparent;width:5px;margin:0;}
+QScrollBar:horizontal {background:transparent;height:5px;margin:0;}
+QScrollBar::handle {background:@signal;border-radius:2px;min-height:24px;}
+QScrollBar::handle:hover {background:#E5C21A;}
+QScrollBar::handle:horizontal {min-width:24px;}
+QScrollBar::handle:vertical {min-height:24px;}
 QScrollBar::add-line,QScrollBar::sub-line {width:0;height:0;}
 QScrollBar::add-page,QScrollBar::sub-page {background:transparent;}
 QCheckBox {spacing:7px;}

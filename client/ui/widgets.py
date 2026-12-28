@@ -315,7 +315,8 @@ class EmptyState(QWidget):
 
 
 class ChatBubble(QWidget):
-    def __init__(self, text: str, mine: bool, name: str = "", meta: str = "", parent=None):
+    def __init__(self, text: str, mine: bool, name: str = "", meta: str = "", parent=None,
+                 max_width: int = 400):
         super().__init__(parent)
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 2, 0, 2)
@@ -334,10 +335,10 @@ class ChatBubble(QWidget):
         body.setWordWrap(True)
         body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         body.setStyleSheet("background:transparent; color:white;" if mine else "background:transparent; color:#181B1D;")
-        # 按实际字体宽度定气泡宽（上限 400 适配详情右栏），避免中文短句在末尾只剩一两个字换行
+        # 按实际字体宽度定气泡宽（上限 max_width），避免中文短句在末尾只剩一两个字换行
         body.ensurePolished()
         text_width = body.fontMetrics().horizontalAdvance(text.replace("\n", " "))
-        bubble.setFixedWidth(min(400, max(130, text_width + 60)))
+        bubble.setFixedWidth(min(max_width, max(130, text_width + 60)))
         box.addWidget(body)
         if meta:
             tail = QLabel(meta)

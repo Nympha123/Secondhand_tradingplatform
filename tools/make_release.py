@@ -20,8 +20,9 @@ from version import APP_VERSION, APP_VERSION_CODE  # noqa: E402
 BASE = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com"
 RELEASES = ROOT / "mobile" / "releases"
 NOTES = [
-    "推荐好物下拉面板改为白色方框容器（白底+细边、圆角，去掉原来的点线背景）",
-    "本次为本地版本 1.4.41（APK versionCode 45），网页端仍等最后统一同步",
+    "小易对话气泡最大宽度 400→620px，长回答减少折行；详情页留言气泡仍保持400px",
+    "所有垂直/水平滚动条细化为 5px，滑块改为主题黄色（悬停深黄）",
+    "本次为本地版本 1.4.42（APK versionCode 46），网页端仍等最后统一同步",
 ]
 
 

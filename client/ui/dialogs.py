@@ -923,7 +923,8 @@ class AssistantPage(QWidget):
         self._set_suggestions([pool[(offset + i) % count] for i in range(3)])
 
     def _add_bubble(self, text, mine, name=""):
-        bubble = ChatBubble(text, mine, name)
+        # 小易页横向空间更充足，长回答允许更宽的气泡，减少频繁折行
+        bubble = ChatBubble(text, mine, name, max_width=620)
         self.chat_layout.insertWidget(self.chat_layout.count() - 1, bubble)
         QTimer.singleShot(0, lambda: self.scroll.verticalScrollBar().setValue(
             self.scroll.verticalScrollBar().maximum()))
