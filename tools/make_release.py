@@ -20,10 +20,8 @@ from version import APP_VERSION, APP_VERSION_CODE  # noqa: E402
 BASE = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com"
 RELEASES = ROOT / "mobile" / "releases"
 NOTES = [
-    "详情页买家新增『立即购买』按钮：非卖家且已登录、商品在售时显示；弹出虚拟支付确认框，确认支付后商品标记已售出并生成交易历史",
-    "新增 trade.buy 接口：校验不能买自己的商品、已预订/已售出不可购买；事务内改为已售出并写入 transactions",
-    "详情页留言气泡/元信息去掉『情感：中性』后缀，只保留时间；机器人评分逻辑维护原样",
-    "本次为本地版本 1.4.45（APK versionCode 49），网页端仍等最后统一同步",
+    "我方聊天气泡颜色改为用户截图采样的深灰 #2C2C2E（搭配 #F9FAFB 文字），对方气泡保持不变",
+    "本次为本地版本 1.4.46（APK versionCode 50），网页端仍等最后统一同步",
 ]
 
 

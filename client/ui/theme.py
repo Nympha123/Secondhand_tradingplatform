@@ -26,6 +26,7 @@ QMainWindow,QDialog {background:@bg;}
 #Divider {background:@line;max-height:1px;border:none;}
 #Toast,#BubbleMe,#BubbleOther {background:@text;color:white;border-radius:4px;padding:8px 12px;}
 #BubbleOther {background:@soft;color:@text;}
+#BubbleMe {background:#2C2C2E;color:#F9FAFB;}
 QLineEdit,QTextEdit,QPlainTextEdit,QComboBox,QSpinBox,QDoubleSpinBox {
  background:white; border:1px solid #939B9A; border-radius:3px; padding:6px 9px;
  selection-background-color:@text;selection-color:white;placeholder-text-color:@muted;
