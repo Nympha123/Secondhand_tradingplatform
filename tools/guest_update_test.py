@@ -130,7 +130,7 @@ def main():
     print("\n[5] 更新检测基础逻辑")
     check("版本号 is_newer 正常", is_newer("1.4.0", "1.3.0") and is_newer("1.3.1", "1.3.0")
           and not is_newer("1.3.0", "1.3.0") and not is_newer("1.2.9", "1.3.0"))
-    check("版本号为 1.4.14 且 code>=18", APP_VERSION == "1.4.14")
+    check("版本号为 1.4.15 且 code>=19", APP_VERSION == "1.4.15")
     import client.ui.main_window as mw
     from client.ui.login import LoginWindow as _LW  # noqa: F401
     c2 = Client("127.0.0.1", PORT, timeout=5)

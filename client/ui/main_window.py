@@ -231,14 +231,6 @@ class MainWindow(QMainWindow):
             publish.setEnabled(False)
             publish.setToolTip("游客模式仅支持浏览，登录后可发布商品")
         layout.addWidget(publish)
-
-        self.avatar_btn = QPushButton("?")
-        self.avatar_btn.setFixedSize(40, 40)
-        self.avatar_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.avatar_btn.setProperty("role", "avatar")
-        self.avatar_btn.setAccessibleName("个人中心")
-        self.avatar_btn.clicked.connect(lambda: self.switch_page(PAGE_PROFILE))
-        layout.addWidget(self.avatar_btn)
         return header
 
     def _build_sidebar(self) -> QWidget:
@@ -403,8 +395,6 @@ class MainWindow(QMainWindow):
         def ok(data):
             user = data.get("user") or {}
             self.profile.refresh(user, data.get("stats") or {}, self.meta.get("ai_ready", False))
-            initial = (user.get("nickname") or user.get("username") or "?")[0]
-            self.avatar_btn.setText(initial)
 
         self.tasks.run(lambda: self.client.call("auth.me"), ok, lambda c, m: None)
 
