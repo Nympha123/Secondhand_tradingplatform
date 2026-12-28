@@ -2,6 +2,7 @@
 
 用法： python tools/smoke_test.py
 """
+import base64
 import sys
 import tempfile
 from pathlib import Path
@@ -112,6 +113,17 @@ def run_checks(db):
     check("auth.me 返回自动计算的 0~100 信誉分",
           isinstance(me["stats"].get("credit"), int) and 0 <= me["stats"]["credit"] <= 100,
           me["stats"].get("credit"))
+    tiny_avatar = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"avatar-test").decode("ascii")
+    saved_avatar = c.call("auth.set_avatar", avatar=tiny_avatar)
+    me_avatar = c.call("auth.me")
+    check("上传头像后 auth.me 返回头像",
+          saved_avatar.get("ok") is True
+          and me_avatar["user"].get("avatar") == tiny_avatar)
+    try:
+        c.call("auth.set_avatar", avatar="not-an-image")
+        check("非法头像数据被拒绝", False)
+    except Exception as exc:
+        check("非法头像数据被拒绝", getattr(exc, "code", "") == "BAD_AVATAR")
 
     print("\n[2] 商品")
     listing = c.call("product.list", category="全部")
@@ -240,7 +252,6 @@ def run_checks(db):
     check("关闭后再次走本地", desc3["source"] == "local", desc3["source"])
 
     print("\n[7] 新增：图片 / 状态 / 消息中心 / 筛选 / AI 估价")
-    import base64
     fake_img = base64.b64encode(b"fake-jpeg-bytes-for-test").decode("ascii")
     fake_thumb = base64.b64encode(b"fake-thumb-bytes").decode("ascii")
     pub2 = c.call("product.publish", title="带图测试台灯", description="带图测试用",

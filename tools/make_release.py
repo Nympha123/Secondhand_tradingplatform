@@ -20,9 +20,9 @@ from version import APP_VERSION, APP_VERSION_CODE  # noqa: E402
 BASE = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com"
 RELEASES = ROOT / "mobile" / "releases"
 NOTES = [
-    "商品详情页去掉标题下方的分类/成色/状态 chips 那一行（被去掉的截图），保留卖家信息与描述",
-    "商品卡片上的彩色状态标签仍保留；详情页不再重复展示",
-    "本次为本地版本 1.4.37（APK versionCode 41），网页端仍等最后统一同步",
+    "个人中心头像可点击上传：选择图片后居中裁剪为256×256 JPEG并上传到服务器，圆角头像立即显示",
+    "服务端 users 新增 avatar 列（自动迁移），auth.me 返回头像；新增 auth.set_avatar（校验 JPEG/PNG、base64、大小≤1MB）",
+    "本地 1.4.38（APK versionCode 42），网页端仍等最后统一同步",
 ]
 
 

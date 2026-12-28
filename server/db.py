@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS users (
     password_salt TEXT NOT NULL,
     password_hash TEXT NOT NULL,
     nickname      TEXT NOT NULL,
+    avatar        TEXT NOT NULL DEFAULT '',
     created_at    TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
@@ -109,6 +110,8 @@ class Database:
             conn.execute("ALTER TABLE messages ADD COLUMN is_read INTEGER NOT NULL DEFAULT 0")
         if not has_column("sessions", "expires_at"):
             conn.execute("ALTER TABLE sessions ADD COLUMN expires_at TEXT")
+        if not has_column("users", "avatar"):
+            conn.execute("ALTER TABLE users ADD COLUMN avatar TEXT NOT NULL DEFAULT ''")
         # 老库迁移：用户名统一成系统分配的数字 ID（从 100001 起，按原 id 顺序）
         rows = conn.execute("SELECT id, username FROM users ORDER BY id").fetchall()
         numeric = {str(r[1]) for r in rows if str(r[1]).isdigit()}

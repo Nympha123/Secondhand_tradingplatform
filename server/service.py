@@ -50,7 +50,8 @@ def _to_int(value, default: int, low: int, high: int) -> int:
 
 def _user_public(row) -> dict:
     return {"id": row["id"], "username": row["username"],
-            "nickname": row["nickname"], "created_at": row["created_at"]}
+            "nickname": row["nickname"], "avatar": row["avatar"] or "",
+            "created_at": row["created_at"]}
 
 
 def _check_image_b64(value) -> str:
@@ -80,6 +81,7 @@ class Service:
             "auth.logout": self.logout,
             "auth.me": self.me,
             "auth.change_password": self.change_password,
+            "auth.set_avatar": self.set_avatar,
             "product.list": self.list_products,
             "product.get": self.get_product,
             "product.publish": self.publish_product,
@@ -211,6 +213,23 @@ class Service:
         }
         stats["credit"] = self._credit_score(user, stats)
         return {"user": _user_public(user), "stats": stats}
+
+    def set_avatar(self, ctx, d):
+        """更换当前用户头像（JPEG/PNG 的 base64，客户端已裁剪为 256×256）。"""
+        user = self._require(ctx)
+        avatar = str(d.get("avatar") or "").strip()
+        if avatar.startswith("data:") and "," in avatar:
+            avatar = avatar.split(",", 1)[1]
+        try:
+            raw = base64.b64decode(avatar, validate=True)
+        except (binascii.Error, ValueError):
+            raise ApiError("BAD_AVATAR", "头像数据不合法")
+        if not avatar or len(raw) > 1_000_000:
+            raise ApiError("BAD_AVATAR", "头像过大，请重新选择")
+        if not (raw.startswith(b"\xff\xd8") or raw.startswith(b"\x89PNG\r\n\x1a\n")):
+            raise ApiError("BAD_AVATAR", "头像必须是常见图片格式")
+        self.db.execute("UPDATE users SET avatar = ? WHERE id = ?", (avatar, user["id"]))
+        return {"ok": True, "avatar": avatar}
 
     def change_password(self, ctx, d):
         user = self._require(ctx)

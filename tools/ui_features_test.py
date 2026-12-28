@@ -272,6 +272,17 @@ def main():
     check("留言情感分布面板已移除",
           not hasattr(win.profile, "senti_bars")
           and not any("留言情感分布" in l.text() for l in win.profile.findChildren(QLabel)))
+    old_get_avatar = QFileDialog.getOpenFileName
+    QFileDialog.getOpenFileName = staticmethod(
+        lambda *a, **k: (str(ROOT / "seed_images" / "01.jpg"), "图片"))
+    try:
+        win.profile.choose_avatar()
+    finally:
+        QFileDialog.getOpenFileName = old_get_avatar
+    check("点击个人中心头像上传并显示图片",
+          wait_until(lambda: win.profile.avatar.pixmap() is not None
+                     and not win.profile.avatar.pixmap().isNull()))
+    check("头像已保存到账号", bool(client.call("auth.me")["user"].get("avatar")))
 
     print("\n[6] 我的发布状态筛选")
     win.switch_page(2)

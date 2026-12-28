@@ -1,15 +1,42 @@
 """主窗口内的页面：首页、收藏、我的发布、个人中心、设置。"""
-from PyQt6.QtCore import Qt, QSize, QPoint, pyqtSignal
-from PyQt6.QtGui import QIcon
-from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QFrame, QGridLayout, QHBoxLayout,
-                             QLabel, QLineEdit, QMessageBox, QPushButton,
+import base64
+
+from PyQt6.QtCore import Qt, QSize, QPoint, QRectF, QBuffer, QByteArray, QIODevice, pyqtSignal
+from PyQt6.QtGui import QIcon, QPainter, QPainterPath, QPixmap
+from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QFileDialog, QFrame, QGridLayout,
+                             QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
                              QScrollArea, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
 from client.ui.tasks import TaskRunner
 from client.ui.theme import ACCENT, DANGER, MUTED, SUCCESS
 from client.ui.visual import (ActionButton, DotField, SectionTitle, FavoriteOrbit,
                                 MyProductsOrbit, MessagesOrbit, SearchOrbit, symbol)
-from client.ui.widgets import Combo, EmptyState, ProductGrid, fmt_price, hdivider, short_time
+from client.ui.widgets import (Combo, EmptyState, ProductGrid, crop_cover, decode_pixmap,
+                               fmt_price, hdivider, short_time)
+
+
+class _AvatarLabel(QLabel):
+    """可点击的个人中心头像（点击后选择本地图片上传）。"""
+    clicked = pyqtSignal()
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
+        super().mouseReleaseEvent(event)
+
+
+def _rounded_avatar(pix: QPixmap, size: int = 72, radius: int = 20) -> QPixmap:
+    scaled = crop_cover(pix, size, size)
+    out = QPixmap(size, size)
+    out.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(out)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    path = QPainterPath()
+    path.addRoundedRect(QRectF(0, 0, size, size), radius, radius)
+    painter.setClipPath(path)
+    painter.drawPixmap(0, 0, scaled)
+    painter.end()
+    return out
 
 
 class ResultArea(QWidget):
@@ -545,11 +572,15 @@ class ProfilePage(QWidget):
         card_layout.setContentsMargins(24, 20, 24, 20)
         card_layout.setSpacing(20)
 
-        self.avatar = QLabel("?")
+        self.avatar = _AvatarLabel("?")
         self.avatar.setFixedSize(72, 72)
         self.avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.avatar.setStyleSheet("background:#181B1D; color:#FFFFFF; border-radius:20px;"
                                   "font-size:24pt; font-weight:700;")
+        self.avatar.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.avatar.setToolTip("点击更换头像")
+        self.avatar.setAccessibleName("个人头像，点击更换")
+        self.avatar.clicked.connect(self.choose_avatar)
         card_layout.addWidget(self.avatar)
 
         info = QVBoxLayout()
@@ -630,7 +661,8 @@ class ProfilePage(QWidget):
 
     def refresh(self, user, stats, ai_ready):
         initial = (user.get("nickname") or user.get("username") or "?")[0]
-        self.avatar.setText(initial)
+        self._avatar_initial = initial
+        self._apply_avatar(user.get("avatar") or "", initial)
         self.load_recent()
         self.nickname.setText(user.get("nickname", ""))
         self.username.setText(f"@{user.get('username', '')} · 注册于 {short_time(user.get('created_at', ''))}")
@@ -655,6 +687,51 @@ class ProfilePage(QWidget):
             holder = QWidget()
             holder.setLayout(box)
             self.stats_layout.addWidget(holder)
+
+    def _apply_avatar(self, avatar_b64, initial):
+        pix = decode_pixmap(avatar_b64 or "")
+        if pix is not None and not pix.isNull():
+            self.avatar.setPixmap(_rounded_avatar(pix, 72, 20))
+        else:
+            self.avatar.clear()
+            self.avatar.setText(initial or "?")
+
+    def choose_avatar(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "选择头像图片", "", "图片文件 (*.png *.jpg *.jpeg *.bmp *.webp)")
+        if not path:
+            return
+        pix = QPixmap(path)
+        if pix.isNull():
+            QMessageBox.warning(self, "头像", "无法读取这张图片，请换一张")
+            return
+        square = crop_cover(pix, 256, 256)
+        raw = QByteArray()
+        buffer = QBuffer(raw)
+        buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+        ok = square.save(buffer, "JPG", 88)
+        buffer.close()
+        if not ok:
+            QMessageBox.warning(self, "头像", "图片处理失败，请换一张")
+            return
+        avatar_b64 = base64.b64encode(bytes(raw)).decode("ascii")
+        self.avatar.setEnabled(False)
+        self.avatar.setToolTip("正在上传头像…")
+        self.tasks.run(lambda: self.client.call("auth.set_avatar", avatar=avatar_b64),
+                       self._on_avatar_saved, self._on_avatar_error)
+
+    def _on_avatar_saved(self, data):
+        self.avatar.setEnabled(True)
+        self.avatar.setToolTip("点击更换头像")
+        avatar_b64 = data.get("avatar") or ""
+        if isinstance(self.client.user, dict):
+            self.client.user["avatar"] = avatar_b64
+        self._apply_avatar(avatar_b64, getattr(self, "_avatar_initial", "?"))
+
+    def _on_avatar_error(self, code, message):
+        self.avatar.setEnabled(True)
+        self.avatar.setToolTip("点击更换头像")
+        QMessageBox.warning(self, "头像上传失败", message)
 
     def change_password(self):
         old, new, confirm = self.old_pwd.text(), self.new_pwd.text(), self.new_pwd2.text()
