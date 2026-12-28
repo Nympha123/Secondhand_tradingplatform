@@ -1,32 +1,32 @@
 {
-  "version": "1.4.22",
-  "version_code": 26,
+  "version": "1.4.23",
+  "version_code": 27,
   "released_at": "2026-12-28",
   "notes": [
-    "排序与筛选入口改成与其它图标一致的线框风格：透明底、深色细三横线，无深色色块/白字；悬停浅灰背景",
-    "保留搜索栏内放大镜+AI图标、空状态循环动画、首页排除本人等前序改动",
-    "本次为本地版本 1.4.22（APK versionCode 26），网页端仍等最后统一同步"
+    "商品卡片：收藏爱心按钮从图片右上角移到商品名同一行右侧（与标题同行垂直居中），不再覆盖图片",
+    "保留线框三横线入口、搜索栏内放大镜+AI图标、空状态循环动画、首页排除本人等前序改动",
+    "本次为本地版本 1.4.23（APK versionCode 27），网页端仍等最后统一同步"
   ],
   "web_url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/",
   "web": {
-    "version": "1.4.22",
+    "version": "1.4.23",
     "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/"
   },
   "windows": {
-    "version": "1.4.22",
-    "version_code": 26,
-    "file": "CampusTrade-1.4.22-Windows.exe",
-    "size": 36026734,
-    "sha256": "22005a24e76b7f78b2d9f5fe57b1b24521b70dd15242be1dc1d306a0bba8b3f9",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.22-Windows.exe"
+    "version": "1.4.23",
+    "version_code": 27,
+    "file": "CampusTrade-1.4.23-Windows.exe",
+    "size": 36028630,
+    "sha256": "7657ec4f27c4abeaab353ca0b2e8edd5c68593e181b1173d80d9abadcb60f20d",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTrade-1.4.23-Windows.exe"
   },
   "android": {
-    "version": "1.4.22",
-    "version_code": 26,
-    "file": "CampusTradeMobile-1.4.22.apk",
+    "version": "1.4.23",
+    "version_code": 27,
+    "file": "CampusTradeMobile-1.4.23.apk",
     "size": 533441,
-    "sha256": "c08d0d054dcf14d2a3fb64f31394c14bb2b28560b12e2154f4c9a517d1adb69d",
-    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.22.apk"
+    "sha256": "97ccb999a9748fe0d3815e84ec92f2f03c9fdee0c918a7aac9e9545d9d3156ae",
+    "url": "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com/releases/CampusTradeMobile-1.4.23.apk"
   },
   "local": {
     "available": true,

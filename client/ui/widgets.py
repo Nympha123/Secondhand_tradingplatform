@@ -171,9 +171,6 @@ class ProductCard(QFrame):
         self.heart.toggled.connect(lambda on: self.heart.setToolTip("已收藏，点击取消" if on else "收藏"))
         self.heart.setToolTip("已收藏，点击取消" if self.heart.isChecked() else "收藏")
         self.heart.clicked.connect(self._on_heart)
-        self.heart.setParent(cover)
-        self.heart.move(CARD_W - 12 * 2 - 32 - 6, 6)
-        self.heart.raise_()
         root.addWidget(cover)
         root.addWidget(hdivider())
 
@@ -182,7 +179,12 @@ class ProductCard(QFrame):
         title.setWordWrap(True)
         title.setFixedHeight(42)
         title.setStyleSheet("font-weight:600; font-size:10.5pt; background:transparent;")
-        root.addWidget(title)
+        # 收藏心形放到商品名同一行的右侧，不再盖在图片右上角
+        title_row = QHBoxLayout()
+        title_row.setSpacing(6)
+        title_row.addWidget(title, 1)
+        title_row.addWidget(self.heart, 0, Qt.AlignmentFlag.AlignVCenter)
+        root.addLayout(title_row)
 
         price_row = QHBoxLayout()
         price_row.setSpacing(6)
