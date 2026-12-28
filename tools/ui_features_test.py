@@ -1,4 +1,4 @@
-"""新增功能的界面级测试（离屏）：筛选、图片、AI 估价、状态流转、消息中心、情感看板。
+"""新增功能的界面级测试（离屏）：筛选、图片、AI 估价、状态流转、消息中心、信誉。
 
 用法： python tools/ui_features_test.py
 """
@@ -162,11 +162,29 @@ def main():
     check("打开会话后角标清零", wait_until(lambda: "●" not in win.nav_buttons[3].text()))
     bob.close()
 
-    print("\n[5] 个人中心情感看板")
+    print("\n[5] 个人中心四项统计与信誉")
     win.switch_page(4)
-    check("情感分布出现", wait_until(lambda: win.profile.senti_bars.count() >= 1))
-    win.profile.load_sentiment()
-    check("情感看板显示三条", wait_until(lambda: win.profile.senti_bars.count() == 3, 5))
+
+    def stat_map():
+        out = {}
+        for i in range(win.profile.stats_layout.count()):
+            holder = win.profile.stats_layout.itemAt(i).widget()
+            if not holder:
+                continue
+            labels = holder.findChildren(QLabel)
+            if len(labels) >= 2:
+                out[labels[1].text()] = labels[0].text()
+        return out
+
+    check("个人中心显示发布/收藏/收到留言/信誉四项",
+          wait_until(lambda: set(stat_map()) >= {"发布", "收藏", "收到留言", "信誉"}),
+          stat_map())
+    check("信誉是自动计算的 0~100 数值",
+          wait_until(lambda: stat_map().get("信誉", "").isdigit()
+                     and 0 <= int(stat_map()["信誉"]) <= 100), stat_map())
+    check("留言情感分布面板已移除",
+          not hasattr(win.profile, "senti_bars")
+          and not any("留言情感分布" in l.text() for l in win.profile.findChildren(QLabel)))
 
     print("\n[6] 我的发布状态筛选")
     win.switch_page(2)

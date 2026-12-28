@@ -1,7 +1,7 @@
 """主窗口内的页面：首页、收藏、我的发布、个人中心、设置。"""
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QFrame, QGridLayout, QHBoxLayout,
-                             QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton,
+                             QLabel, QLineEdit, QMessageBox, QPushButton,
                              QScrollArea, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
 from client.ui.tasks import TaskRunner
@@ -691,31 +691,12 @@ class ProfilePage(QWidget):
         recent_layout.addLayout(self.recent_layout)
         root.addWidget(recent)
 
-        senti = QFrame()
-        senti.setObjectName("Panel")
-        senti_layout = QVBoxLayout(senti)
-        senti_layout.setContentsMargins(22, 18, 22, 18)
-        senti_layout.setSpacing(8)
-        senti_head = QHBoxLayout()
-        senti_title = QLabel("留言情感分布")
-        senti_title.setObjectName("H2")
-        senti_head.addWidget(senti_title)
-        senti_head.addStretch(1)
-        senti_hint = QLabel("买家给你的留言 · 正面 / 中性 / 负面")
-        senti_hint.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
-        senti_head.addWidget(senti_hint)
-        senti_layout.addLayout(senti_head)
-        self.senti_bars = QVBoxLayout()
-        self.senti_bars.setSpacing(6)
-        senti_layout.addLayout(self.senti_bars)
-        root.addWidget(senti)
         root.addStretch(1)
 
     def refresh(self, user, stats, ai_ready):
         initial = (user.get("nickname") or user.get("username") or "?")[0]
         self.avatar.setText(initial)
         self.load_recent()
-        self.load_sentiment()
         self.nickname.setText(user.get("nickname", ""))
         self.username.setText(f"@{user.get('username', '')} · 注册于 {short_time(user.get('created_at', ''))}")
         while self.stats_layout.count():
@@ -724,7 +705,8 @@ class ProfilePage(QWidget):
                 item.widget().deleteLater()
         for label, value in (("发布", stats.get("products", 0)),
                              ("收藏", stats.get("favorites", 0)),
-                             ("收到留言", stats.get("messages", 0))):
+                             ("收到留言", stats.get("messages", 0)),
+                             ("信誉", stats.get("credit", "—"))):
             box = QVBoxLayout()
             box.setSpacing(0)
             num = QLabel(str(value))
@@ -781,49 +763,6 @@ class ProfilePage(QWidget):
             row.clicked.connect(self.product_clicked)
             self.recent_layout.addWidget(row)
 
-    # ---------------------------------------------------------- 留言情感看板
-    def load_sentiment(self):
-        self.tasks.run(lambda: self.client.call("stats.sentiment"),
-                       self._on_sentiment, lambda c, m: None)
-
-    def _on_sentiment(self, data):
-        counts = data.get("counts") or {}
-        total = int(data.get("total") or 0)
-        while self.senti_bars.count():
-            item = self.senti_bars.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
-        if not total:
-            hint = QLabel("还没有收到买家留言；有人咨询后这里会显示正 / 中 / 负占比。")
-            hint.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
-            self.senti_bars.addWidget(hint)
-            return
-        for label, color in (("正面", "#12613C"), ("中性", "#864006"), ("负面", "#AA2630")):
-            n = int(counts.get(label, 0))
-            row = QHBoxLayout()
-            row.setSpacing(8)
-            name = QLabel(label)
-            name.setFixedWidth(30)
-            name.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
-            row.addWidget(name)
-            bar = QProgressBar()
-            bar.setRange(0, total)
-            bar.setValue(n)
-            bar.setTextVisible(False)
-            bar.setFixedHeight(10)
-            bar.setStyleSheet(
-                f"QProgressBar {{ background:#E9EDE9; border:none; border-radius:5px; }} "
-                f"QProgressBar::chunk {{ background:{color}; border-radius:5px; }}")
-            row.addWidget(bar, 1)
-            pct = round(n * 100 / total) if total else 0
-            cnt = QLabel(f"{n} 条 · {pct}%")
-            cnt.setFixedWidth(80)
-            cnt.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            cnt.setStyleSheet(f"color:{MUTED}; font-size:10pt;")
-            row.addWidget(cnt)
-            holder = QWidget()
-            holder.setLayout(row)
-            self.senti_bars.addWidget(holder)
 
 
 class _ClickFrame(QFrame):

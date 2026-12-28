@@ -109,6 +109,9 @@ def run_checks(db):
     check("登录拿到 token", len(login["token"]) > 20)
     me = c.call("auth.me")
     check("auth.me 正常", me["user"]["nickname"] == "测试同学")
+    check("auth.me 返回自动计算的 0~100 信誉分",
+          isinstance(me["stats"].get("credit"), int) and 0 <= me["stats"]["credit"] <= 100,
+          me["stats"].get("credit"))
 
     print("\n[2] 商品")
     listing = c.call("product.list", category="全部")

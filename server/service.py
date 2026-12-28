@@ -176,6 +176,28 @@ class Service:
         self.db.execute("DELETE FROM sessions WHERE user_id = ?", (user["id"],))
         return {"ok": True}
 
+    def _credit_score(self, user, stats):
+        """信誉分 0-100：基础 70 + 成交(≤15) + 留言口碑(≤15) + 发布(≤5) + 注册时长(≤5)。"""
+        counts = {"正面": 0, "中性": 0, "负面": 0}
+        for r in self.db.query(
+                "SELECT sentiment, COUNT(*) AS n FROM messages WHERE to_id = ? GROUP BY sentiment",
+                (user["id"],)):
+            if r["sentiment"] in counts:
+                counts[r["sentiment"]] = r["n"]
+        total = sum(counts.values())
+        feedback = (round(15 * (counts["正面"] + 0.5 * counts["中性"]) / total)
+                    if total else 8)
+        sold = self.db.query_one(
+            "SELECT COUNT(*) AS n FROM products WHERE seller_id = ? AND status = 'sold'",
+            (user["id"],))["n"]
+        age = self.db.query_one(
+            "SELECT CAST(julianday('now','localtime') - julianday(created_at) AS INTEGER) AS days "
+            "FROM users WHERE id = ?", (user["id"],))
+        days = max(0, int(age["days"] or 0)) if age else 0
+        score = (70 + min(15, int(sold) * 3) + feedback
+                 + min(5, int(stats.get("products", 0))) + min(5, days // 2))
+        return max(0, min(100, int(score)))
+
     def me(self, ctx, d):
         user = self._require(ctx)
         stats = {
@@ -186,6 +208,7 @@ class Service:
             "messages": self.db.query_one(
                 "SELECT COUNT(*) AS n FROM messages WHERE to_id = ?", (user["id"],))["n"],
         }
+        stats["credit"] = self._credit_score(user, stats)
         return {"user": _user_public(user), "stats": stats}
 
     def change_password(self, ctx, d):
