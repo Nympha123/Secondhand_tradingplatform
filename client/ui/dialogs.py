@@ -404,16 +404,19 @@ class DetailPage(QWidget):
         self.page_scroll.setStyleSheet(
             "QScrollArea {border:none;background:transparent;}"
             "QScrollArea > QWidget > QWidget {background:transparent;}")
-        content = QWidget()
+        # 整页内容（卖家条 + 大图 + 右侧介绍 + 留言）都放在同一个白色卡片里
+        content = QFrame()
+        content.setObjectName("DetailCard")
+        content.setStyleSheet(
+            "#DetailCard {background:#FFFFFF;border:1px solid #E3E7E2;border-radius:4px;}")
         croot = QVBoxLayout(content)
-        croot.setContentsMargins(0, 0, 10, 8)
+        croot.setContentsMargins(18, 14, 18, 16)
         croot.setSpacing(14)
 
         # 卖家信息条（参考闲鱼顶部卖家信息）
-        self.seller_panel = QFrame()
-        self.seller_panel.setObjectName("Panel")
+        self.seller_panel = QWidget()
         seller_layout = QHBoxLayout(self.seller_panel)
-        seller_layout.setContentsMargins(14, 10, 14, 10)
+        seller_layout.setContentsMargins(0, 0, 0, 0)
         seller_layout.setSpacing(10)
         self.seller_avatar = QLabel("—")
         self.seller_avatar.setFixedSize(40, 40)
@@ -503,11 +506,10 @@ class DetailPage(QWidget):
         body.addLayout(right, 1)
         croot.addLayout(body)
 
-        # 留言咨询区（放在主图下方，类似参考图的下方互动区）
-        msg_panel = QFrame()
-        msg_panel.setObjectName("Panel")
+        # 留言咨询区（放在主图下方，类似参考图的下方互动区；不加独立白框，与外层同一白卡）
+        msg_panel = QWidget()
         msg_box = QVBoxLayout(msg_panel)
-        msg_box.setContentsMargins(18, 14, 18, 14)
+        msg_box.setContentsMargins(0, 0, 0, 0)
         msg_box.setSpacing(8)
 
         msg_head = QHBoxLayout()
