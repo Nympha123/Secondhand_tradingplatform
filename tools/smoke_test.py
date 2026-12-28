@@ -232,6 +232,9 @@ def run_checks(db):
     tested = admin.call("settings.test", base_url=f"http://127.0.0.1:{MOCK_PORT}/v1",
                         model="mock-chat", api_key="sk-mock-123456")
     check("测试连接返回延迟", tested["ok"] and tested["latency_ms"] >= 0, tested)
+    sem_ai = admin.call("search.semantic", query="耳机")
+    check("开启真实AI后语义搜索可正常重排",
+          sem_ai.get("source") == "ai" and len(sem_ai.get("items") or []) > 0, sem_ai)
     seen_before = len(SEEN)
     ctx = admin.call("ai.chat", question="那可以当面交易吗？", history=[
         {"role": "user", "content": "这个价格能便宜吗？"},

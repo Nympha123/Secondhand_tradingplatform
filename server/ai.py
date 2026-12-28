@@ -229,8 +229,12 @@ class AIClient:
         """让模型从候选里挑出真正相关的前 N 个；失败返回 None 由上层回退。"""
         if not (self.available and items):
             return None
-        lines = [f"{it['id']}. {it['title']} / {it['category']} / {it['description'][:60]}"
-                 for it in items[:20]]
+        lines = []
+        for it in items[:20]:
+            # 商品卡片只带 summary；兼容旧调用方直接传 description 的形态。
+            description = str(it.get("description") or it.get("summary") or "")
+            lines.append(f"{it['id']}. {it.get('title', '')} / {it.get('category', '')} / "
+                         f"{description[:60]}")
         prompt = ("用户想找的商品：" + query + "\n候选商品：\n" + "\n".join(lines) +
                   "\n请只输出与需求相关商品 id 的 JSON 数组，按相关度从高到低排列，"
                   "最多 10 个；如果都不相关输出 []。")
