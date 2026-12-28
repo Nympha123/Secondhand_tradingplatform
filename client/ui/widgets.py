@@ -286,11 +286,13 @@ class EmptyState(QWidget):
         text.setAlignment(Qt.AlignmentFlag.AlignCenter)
         text.setStyleSheet(f"color:{MUTED}; font-size:12pt; font-weight:600;")
         layout.addWidget(text)
-        sub = QLabel(hint)
-        sub.setWordWrap(True)
-        sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        sub.setStyleSheet("color:#535B60; font-size:10pt;")
-        layout.addWidget(sub)
+        # 带点线轨道动画的空状态只保留标题，不再显示下方的说明性文字
+        if hint and art_factory is None:
+            sub = QLabel(hint)
+            sub.setWordWrap(True)
+            sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            sub.setStyleSheet("color:#535B60; font-size:10pt;")
+            layout.addWidget(sub)
         layout.addStretch(1)
 
 

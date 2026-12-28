@@ -20,10 +20,9 @@ from version import APP_VERSION, APP_VERSION_CODE  # noqa: E402
 BASE = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com"
 RELEASES = ROOT / "mobile" / "releases"
 NOTES = [
-    "空状态轨道：中央图标（爱心/发布/消息/搜索）颜色从深灰 #343B3E 改为与轨道椭圆的灰色 #B0B9B7 一致",
-    "统一常量 ORBIT_GREY 同时用于图标和椭圆，保证颜色一致",
-    "保留搜索栏大图标、线框三横线、空状态循环动画等前序改动",
-    "本次为本地版本 1.4.27（APK versionCode 31），网页端仍等最后统一同步",
+    "空状态轨道动画：去掉下方说明文字（如「点右上角发布新商品开始吧」「点击商品卡片右上角爱心即可收藏」等），仅保留标题",
+    "无动画的加载失败/错误状态仍显示原错误说明，不受影响",
+    "保留空状态灰色图标循环动画等前序改动；本次为本地版本 1.4.28（APK versionCode 32），网页端仍等最后统一同步",
 ]
 
 
