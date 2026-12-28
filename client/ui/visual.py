@@ -210,8 +210,8 @@ class CampusPanel(QWidget):
             p.fillRect(39,125,236,14,QColor(SIGNAL))
             label(p,37,134,"校园易物",55,TEXT,3,True)
             label(p,41,169,"校园二手交易平台",16,TEXT,3)
-            from config import FIXED_SERVER_HOST, FIXED_SERVER_PORT
-            server_text = f"{FIXED_SERVER_HOST}.{FIXED_SERVER_PORT}"
+            from config import FIXED_SERVER_PORT, current_lan_ip
+            server_text = f"{current_lan_ip()}.{FIXED_SERVER_PORT}"
             # 服务器文字右对齐；斜杠单独用黄色、加粗并略加大
             rest_font = QFont("Bahnschrift")
             rest_font.setPixelSize(12)

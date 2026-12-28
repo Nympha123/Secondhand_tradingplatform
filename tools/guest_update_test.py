@@ -77,11 +77,12 @@ def main():
     login.show()
     app.processEvents()
     original_cfg = load_config()
-    check("登录窗 ID 上方有服务器 IP 输入框并默认 192.168.151.183:8888",
+    expected_host, expected_port = client_server()
+    check("登录窗 ID 上方有服务器 IP 输入框并默认当前实际 IP",
           hasattr(login, "host_input")
-          and login.host_input.text().strip() == "192.168.151.183"
+          and login.host_input.text().strip() == expected_host
           and not hasattr(login, "port_input")
-          and login._server() == ("192.168.151.183", 8888)
+          and login._server() == (expected_host, expected_port)
           and login.host_input.mapTo(login, QPoint(0, 0)).y()
           < login.login_user.mapTo(login, QPoint(0, 0)).y())
     login.host_input.setText("192.168.1.50")
@@ -149,7 +150,7 @@ def main():
     print("\n[5] 更新检测基础逻辑")
     check("版本号 is_newer 正常", is_newer("1.4.0", "1.3.0") and is_newer("1.3.1", "1.3.0")
           and not is_newer("1.3.0", "1.3.0") and not is_newer("1.2.9", "1.3.0"))
-    check("版本号为 1.4.54 且 code>=58", APP_VERSION == "1.4.54")
+    check("版本号为 1.4.55 且 code>=59", APP_VERSION == "1.4.55")
     import client.ui.main_window as mw
     from client.ui.login import LoginWindow as _LW  # noqa: F401
     c2 = Client("127.0.0.1", PORT, timeout=5)
