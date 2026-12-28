@@ -4,23 +4,24 @@ import os
 import urllib.request
 
 from PyQt6.QtCore import Qt, QSize, QTimer, QUrl, pyqtSignal
-from PyQt6.QtGui import QColor, QDesktopServices, QIcon
-from PyQt6.QtWidgets import (QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLineEdit,
+from PyQt6.QtGui import QDesktopServices, QIcon
+from PyQt6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit,
                              QMainWindow, QMessageBox, QPushButton, QScrollArea, QStackedWidget,
                              QToolButton, QVBoxLayout, QWidget)
 
 from client.browse_history import make_placeholder, record_view
-from client.ui.dialogs import AssistantDialog, DetailDialog, PublishDialog
+from client.ui.dialogs import AssistantPage, DetailDialog, PublishDialog
 from client.ui.pages import (FavoritesPage, HomePage, MessagesPage, MyProductsPage,
                              ProfilePage, SettingsPage)
 from client.ui.tasks import TaskRunner
 from client.ui.theme import ACCENT, ACCENT_SOFT, MUTED, repolish
-from client.ui.visual import (ActionButton, DotField, circular_app_icon, symbol,
+from client.ui.visual import (ActionButton, DotField, symbol,
                                button_icon, brand_mark, PageSignal)
 from client.ui.widgets import Toast, hdivider
 
-NAV_ITEMS = ["首页", "我的收藏", "我的发布", "我的消息", "个人中心", "设置"]
-PAGE_HOME, PAGE_FAVORITES, PAGE_MINE, PAGE_MESSAGES, PAGE_PROFILE, PAGE_SETTINGS = range(6)
+NAV_ITEMS = ["首页", "我的收藏", "我的发布", "我的消息", "个人中心", "设置", "小易"]
+NAV_ICON_KEYS = {"小易": "AI 客服"}
+PAGE_HOME, PAGE_FAVORITES, PAGE_MINE, PAGE_MESSAGES, PAGE_PROFILE, PAGE_SETTINGS, PAGE_ASSISTANT = range(7)
 
 
 
@@ -181,40 +182,6 @@ class MainWindow(QMainWindow):
         # 极简点线动画背景：铺在整个主窗口纯色底（#F3F4F1）上、卡片与文字下方
         self.dot_field = DotField(central)
 
-        # 小易 AI 客服悬浮入口：程序图标圆形裁切，右下角悬浮
-        self.assistant_fab = QPushButton(central)
-        self.assistant_fab.setFixedSize(60, 60)
-        self.assistant_fab.setIcon(QIcon(circular_app_icon(60)))
-        self.assistant_fab.setIconSize(QSize(60, 60))
-        self.assistant_fab.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.assistant_fab.setToolTip("小易 · AI 客服")
-        self.assistant_fab.setAccessibleName("打开小易 AI 客服")
-        self.assistant_fab.setStyleSheet(
-            "QPushButton {background:transparent;border:none;padding:0;}"
-            "QPushButton:hover {border:2px solid #E3C800;border-radius:31px;}")
-        shadow = QGraphicsDropShadowEffect(self.assistant_fab)
-        shadow.setBlurRadius(22)
-        shadow.setOffset(0, 4)
-        shadow.setColor(QColor(20, 24, 22, 60))
-        self.assistant_fab.setGraphicsEffect(shadow)
-        self.assistant_fab.clicked.connect(self.open_assistant)
-        self.assistant_fab.show()
-        self._place_assistant_fab()
-
-    def _place_assistant_fab(self):
-        fab = getattr(self, "assistant_fab", None)
-        central = self.centralWidget()
-        if fab is None or central is None:
-            return
-        margin = 24
-        fab.move(central.width() - fab.width() - margin,
-                 central.height() - fab.height() - margin)
-        fab.raise_()
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._place_assistant_fab()
-
     def _build_header(self) -> QWidget:
         header = QWidget()
         header.setObjectName("Header")
@@ -311,7 +278,7 @@ class MainWindow(QMainWindow):
             btn.setProperty("active", index == 0)
             btn.setCheckable(True)
             btn.setChecked(index == 0)
-            button_icon(btn, label)
+            button_icon(btn, NAV_ICON_KEYS.get(label, label))
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.setFixedHeight(44)
             btn.clicked.connect(lambda _, i=index: self.switch_page(i))
@@ -354,8 +321,10 @@ class MainWindow(QMainWindow):
         settings_scroll = QScrollArea()
         settings_scroll.setWidgetResizable(True)
         settings_scroll.setWidget(self.settings)
+        # 小易 AI 客服：独立页面，与首页/我的消息同级
+        self.assistant = AssistantPage(self.client)
         self.pages = [self.home, self.favorites, self.my_products, self.messages,
-                      profile_scroll, settings_scroll]
+                      profile_scroll, settings_scroll, self.assistant]
         for page in self.pages:
             self.stack.addWidget(page)
 
@@ -396,6 +365,8 @@ class MainWindow(QMainWindow):
             self._refresh_profile()
         elif index == PAGE_SETTINGS:
             self.settings.reload()
+        elif index == PAGE_ASSISTANT:
+            self.assistant.input.setFocus()
 
     def _refresh_unread(self):
         """轮询未读消息数，更新左侧导航上的提醒。"""
@@ -523,12 +494,8 @@ class MainWindow(QMainWindow):
         self._refresh_unread()
 
     def open_assistant(self):
-        if self.is_guest:
-            self.toast.show_text("游客模式仅支持浏览，登录后可以找小易咨询")
-            return
-        dialog = AssistantDialog(self.client, parent=self)
-        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        dialog.show()
+        # 兼容旧入口：小易现在是左侧导航里的独立页面
+        self.switch_page(PAGE_ASSISTANT)
 
     # ------------------------------------------------------------------ 退出
     def do_logout(self):

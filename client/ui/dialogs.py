@@ -7,7 +7,7 @@ from PyQt6.QtWidgets import (QDialog, QDoubleSpinBox, QFileDialog, QFrame, QGrid
                              QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
                              QSizePolicy, QTextEdit, QVBoxLayout, QWidget)
 
-from client.ui.visual import ActionButton, DotField, circular_app_icon, symbol
+from client.ui.visual import ActionButton, DotField, SectionTitle, symbol
 from PyQt6.QtGui import QIcon
 from client.ui.tasks import TaskRunner
 from client.ui.theme import CATEGORY_COLORS, MUTED, PRICE, repolish
@@ -744,8 +744,9 @@ class DetailDialog(_BaseDialog):
 
 
 # ---------------------------------------------------------------- 小易 AI 客服
-class AssistantDialog(_BaseDialog):
-    # (触发关键词, 可能追问) —— 根据当前这一轮问答里的关键词自动切换
+class AssistantPage(QWidget):
+    """小易 AI 客服独立页面（首页/我的消息同级的侧栏页面，不再是悬浮窗）。"""
+
     _SUGGESTION_RULES = [
         (("当面", "面交", "见面", "自提", "地点", "在哪", "哪里"), [
             "在哪里面交？", "什么时候方便？", "需要当场验货吗？", "可以当面付款吗？"]),
@@ -768,12 +769,11 @@ class AssistantDialog(_BaseDialog):
         super().__init__(parent)
         self.client = client
         self.product = product or {}
+        self.tasks = TaskRunner(self)
         self._suggestion_serial = 0
         self._suggestion_topic = None
         self._last_question = ""
         self._suggestion_buttons = []
-        self.setWindowTitle("小易")
-        self.setFixedSize(460, 620)
         self._build()
         greeting = ("你好，我是小易，校园易物的 AI 助手。交易流程、商品情况、售后规则都可以问我～")
         if self.product.get("title"):
@@ -784,25 +784,9 @@ class AssistantDialog(_BaseDialog):
 
     def _build(self):
         root = QVBoxLayout(self)
-        root.setContentsMargins(16, 14, 16, 14)
+        root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(10)
-
-        head = QHBoxLayout()
-        avatar = QLabel()
-        avatar.setFixedSize(36, 36)
-        avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        avatar.setPixmap(circular_app_icon(36))
-        avatar.setAccessibleName("小易头像")
-        head.addWidget(avatar)
-        head_text = QVBoxLayout()
-        head_text.setSpacing(1)
-        name = QLabel("小易")
-        name.setStyleSheet("font-weight:600; font-size:11pt;")
-        head_text.addWidget(name)
-        head.addLayout(head_text)
-        head.addStretch(1)
-        root.addLayout(head)
-        root.addWidget(hdivider())
+        root.addWidget(SectionTitle("小易"))
 
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
@@ -849,7 +833,7 @@ class AssistantDialog(_BaseDialog):
         root.addLayout(row)
 
     def open_message(self):
-        """从客服对话框中直接打开该商品的详情/留言。"""
+        """从客服页面直接打开该商品的详情/留言。"""
         if not self.product.get("id"):
             return
         dlg = DetailDialog(self.client, self.product["id"], self)
@@ -918,6 +902,30 @@ class AssistantDialog(_BaseDialog):
         self.chat_layout.insertWidget(self.chat_layout.count() - 1, bubble)
         QTimer.singleShot(0, lambda: self.scroll.verticalScrollBar().setValue(
             self.scroll.verticalScrollBar().maximum()))
+
+
+class AssistantDialog(_BaseDialog):
+    """兼容旧调用/脚本的对话框包装；主导航实际使用的是 AssistantPage。"""
+
+    def __init__(self, client, product=None, parent=None):
+        super().__init__(parent)
+        self.client = client
+        self.product = product or {}
+        self.setWindowTitle("小易")
+        self.setFixedSize(460, 620)
+        self.page = AssistantPage(client, product, self)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.page)
+        # 旧脚本/测试访问的属性转发
+        self.chat_layout = self.page.chat_layout
+        self.send_btn = self.page.send_btn
+        self.input = self.page.input
+        self.scroll = self.page.scroll
+        self._suggestion_buttons = self.page._suggestion_buttons
+
+    def ask(self, question):
+        return self.page.ask(question)
 
 
 # ---------------------------------------------------------------- 价格走势

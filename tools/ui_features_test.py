@@ -85,7 +85,13 @@ def main():
     win.show()
     check("首页加载本人以外的 8 件", wait_until(lambda: len(win.home.result.grid._products) == 8))
     check("导航新增我的消息", win.nav_buttons[3].text().strip() == "我的消息")
-    check("侧边栏 6 个导航", len(win.nav_buttons) == 6)
+    check("侧边栏 7 个导航含小易", len(win.nav_buttons) == 7
+          and win.nav_buttons[6].text().strip() == "小易")
+    check("小易是独立页面且无悬浮窗",
+          hasattr(win, "assistant") and win.assistant is win.pages[6]
+          and not hasattr(win, "assistant_fab")
+          and not win.nav_buttons[6].icon().isNull()
+          and win.nav_buttons[6].icon().cacheKey() != win.nav_buttons[0].icon().cacheKey())
     check("搜索栏内合并放大镜与 AI 图标（AI 在右）",
           win.search.objectName() == "TopSearch"
           and win.search.search_button.iconSize().width() == 24
@@ -155,6 +161,18 @@ def main():
     check("切回全部分类并恢复本人以外 8 件", wait_until(
         lambda: win.home.category == "全部" and win.home.sort == "new"
         and len(win.home.result.grid._products) == 8))
+
+    print("\n[1b] 小易独立页面")
+    win.switch_page(6)
+    app.processEvents()
+    check("左侧小易入口进入独立页面", win.stack.currentWidget() is win.assistant)
+    before_ask = win.assistant.chat_layout.count()
+    win.assistant.ask("可以退货吗")
+    check("小易页面能收到回答", wait_until(
+        lambda: win.assistant.chat_layout.count() >= before_ask + 2))
+    check("小易页面推荐追问随对话变化", any(
+        "退" in b.text() or "凭证" in b.text() for b in win.assistant._suggestion_buttons))
+    win.switch_page(0)
 
     print("\n[2] 发布 + 图片 + 估价")
     dialog = PublishDialog(client, win.meta, win)

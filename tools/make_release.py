@@ -20,10 +20,10 @@ from version import APP_VERSION, APP_VERSION_CODE  # noqa: E402
 BASE = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com"
 RELEASES = ROOT / "mobile" / "releases"
 NOTES = [
-    "排序筛选面板新增标题行「推荐好物」；宽度 390→300，分类 chips 改为每行 3 个（3/3/2）",
-    "从居中模态弹窗改为点击三横线图标后的下拉式浮层：无边框 Popup、右边缘对齐按钮右边缘、按钮下方 6px；点击外部/Esc 关闭",
-    "保留分类+排序一次应用、不点应用不修改、空状态动画等前序改动",
-    "本次为本地版本 1.4.29（APK versionCode 33），网页端仍等最后统一同步",
+    "小易 AI 客服从右下角悬浮圆图标改为左侧导航独立页面（新增侧栏入口，图标为客服耳麦）",
+    "首页/我的消息等 6 个原有导航与页面逻辑不变；小易页面保留头像、聊天、动态推荐追问与输入发送",
+    "移除 assistant_fab 悬浮按钮及定位代码；原 AssistantDialog 仍保留为兼容脚本/测试的对话框包装",
+    "本次为本地版本 1.4.30（APK versionCode 34），网页端仍等最后统一同步",
 ]
 
 
