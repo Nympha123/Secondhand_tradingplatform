@@ -199,28 +199,33 @@ class MainWindow(QMainWindow):
         layout.addSpacing(24)
 
         self.search = QLineEdit()
+        self.search.setObjectName("TopSearch")
         self.search.setAccessibleName("搜索商品")
         self.search.setPlaceholderText("搜索商品…")
-        self.search.setFixedHeight(38)
+        self.search.setFixedHeight(44)
         self.search.setMinimumWidth(180)
-        self.search.addAction(QIcon(symbol("search")), QLineEdit.ActionPosition.LeadingPosition)
+        # 参考新样式：圆角浅灰底搜索栏，放大镜图标放在栏内右侧；不再有独立的搜索按钮
+        self.search.setStyleSheet(
+            "QLineEdit#TopSearch {"
+            "background:#F1F3EF; border:1px solid #E3E7E2; border-radius:22px;"
+            "padding:0 74px 0 16px; font-size:11pt; color:#181B1D;"
+            "selection-background-color:#181B1D; selection-color:white;"
+            "placeholder-text-color:#79807C; }"
+            "QLineEdit#TopSearch:hover {background:#ECEFEA; border-color:#D5DBD5;}")
+        # 搜索栏内右侧两个图标：放大镜在左、AI 图标在右
+        # （QLineEdit 的 trailing action 先添加的显示在更左侧）
+        self.ai_search_action = self.search.addAction(
+            QIcon(symbol("ai", 20)), QLineEdit.ActionPosition.TrailingPosition)
+        self.ai_search_action.setToolTip("AI 语义搜索")
+        self.ai_search_action.setText("AI 语义搜索")
+        self.ai_search_action.triggered.connect(self.do_semantic_search)
+        self.search_action = self.search.addAction(
+            QIcon(symbol("search", 20)), QLineEdit.ActionPosition.TrailingPosition)
+        self.search_action.setToolTip("普通搜索")
+        self.search_action.setText("搜索")
+        self.search_action.triggered.connect(self.do_search)
         self.search.returnPressed.connect(self.do_search)
         layout.addWidget(self.search, 1)
-        layout.addSpacing(4)
-
-        search_btn = QPushButton("搜索")
-        search_btn.setFixedHeight(38)
-        search_btn.clicked.connect(self.do_search)
-        layout.addWidget(search_btn)
-
-        ai_btn = QPushButton("AI 语义搜索")
-        button_icon(ai_btn,"ai")
-        ai_btn.setFixedHeight(38)
-        ai_btn.setProperty("role", "ghost")
-        ai_btn.setToolTip("用一句话描述需求，例如：三百以内能听歌的降噪耳机")
-        ai_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        ai_btn.clicked.connect(self.do_semantic_search)
-        layout.addWidget(ai_btn)
 
         layout.addSpacing(10)
         publish = ActionButton("＋ 发布商品")

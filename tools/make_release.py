@@ -20,11 +20,9 @@ from version import APP_VERSION, APP_VERSION_CODE  # noqa: E402
 BASE = "https://campus-trade-374059-10-1497056853.sh.run.tcloudbase.com"
 RELEASES = ROOT / "mobile" / "releases"
 NOTES = [
-    "空状态动画扩展：首页无结果用搜索轨道，我的发布为空用发布轨道，我的消息为空用消息轨道；沿用收藏的浅灰点阵+细线+黄点样式",
-    "所有空状态轨道改为无限循环动画（FavoriteOrbit/MyProductsOrbit/MessagesOrbit/SearchOrbit 共享 EmptyOrbit，loopCount=-1）",
-    "空状态图形只在当前页没有任何可显示物品时出现；有数据或加载失败时不出现；隐藏/减少动态效果时停止",
-    "保留三横线排序与筛选入口、首页排除本人、点线背景、小易等前序改动",
-    "本次为本地版本 1.4.20（APK versionCode 24），网页端仍等最后统一同步",
+    "搜索栏改成圆角胶囊样式（浅灰底、无独立按钮），放大镜移到栏内右侧；去掉独立的搜索按钮",
+    "AI 语义搜索按钮合并为搜索栏内放大镜右侧的小图标；点放大镜=普通搜索，点 AI 图标=语义搜索，回车仍普通搜索",
+    "保留空状态循环轨道、三横线排序筛选入口等前序改动；本次为本地版本 1.4.21（APK versionCode 25），网页端仍等最后统一同步",
 ]
 
 

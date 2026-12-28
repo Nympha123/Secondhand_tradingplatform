@@ -17,7 +17,7 @@ if LIBS.is_dir():
     sys.path.insert(0, str(LIBS))
 
 from PyQt6.QtGui import QFont  # noqa: E402
-from PyQt6.QtWidgets import QApplication, QFileDialog, QLabel  # noqa: E402
+from PyQt6.QtWidgets import QApplication, QFileDialog, QLabel, QPushButton  # noqa: E402
 
 from client.net import Client  # noqa: E402
 from client.ui import theme  # noqa: E402
@@ -85,6 +85,10 @@ def main():
     check("首页加载本人以外的 8 件", wait_until(lambda: len(win.home.result.grid._products) == 8))
     check("导航新增我的消息", win.nav_buttons[3].text().strip() == "我的消息")
     check("侧边栏 6 个导航", len(win.nav_buttons) == 6)
+    check("搜索栏内合并放大镜与 AI 图标（AI 在右）",
+          win.search.objectName() == "TopSearch"
+          and [a.text() for a in win.search.actions()] == ["AI 语义搜索", "搜索"]
+          and not any(b.text() == "AI 语义搜索" for b in win.findChildren(QPushButton)))
 
     print("\n[1] 首页筛选")
     win.home.cond_filter.setCurrentText("九成新")
