@@ -114,6 +114,15 @@ def run_checks(db):
     check("所有新账号初始硬币为 1000",
           me["stats"].get("coins") == 1000 and me["user"].get("coins") == 1000,
           me["stats"].get("coins"))
+    # 断线恢复：主动断开后下一次请求应自动重连，而不是一直报“尚未连接服务器”
+    c.close()
+    check("主动断开后下一次请求自动重连", c.call("auth.me")["user"]["username"] == user)
+    c._sock.close()  # 模拟休眠/切网后服务端已断开、客户端还握着失效 socket
+    try:
+        reopened = c.call("meta.info")
+        check("失效长连接上的只读请求自动重连重试", "categories" in reopened)
+    except Exception as exc:
+        check("失效长连接上的只读请求自动重连重试", False, str(exc))
     tiny_avatar = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"avatar-test").decode("ascii")
     saved_avatar = c.call("auth.set_avatar", avatar=tiny_avatar)
     me_avatar = c.call("auth.me")
