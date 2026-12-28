@@ -96,6 +96,18 @@ def main():
         all(30 <= p["price"] <= 200 and p["condition"] == "九成新" for p in win.home.result.grid._products)))
     win.home._clear_filters()
     check("清空条件恢复本人以外的列表", wait_until(lambda: len(win.home.result.grid._products) == 8))
+    fd = win.home.filter_dialog
+    fd.sync_from_home()
+    check("筛选弹层无清空条件且按钮为应用",
+          not hasattr(fd, "clear_btn") and not hasattr(win.home, "clear_filter_btn")
+          and fd.apply_btn.text() == "应用", fd.apply_btn.text())
+    fd.chip_group.buttons()[1].click()
+    fd.cond_filter.setCurrentText("全新")
+    fd.min_price_input.setText("10")
+    fd.reject()
+    check("关闭筛选不点应用不改当前条件",
+          win.home.category == "全部" and win.home.condition == ""
+          and win.home.min_price is None and win.home.max_price is None)
 
     print("\n[2] 发布 + 图片 + 估价")
     dialog = PublishDialog(client, win.meta, win)

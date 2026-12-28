@@ -133,13 +133,8 @@ class FilterDialog(QDialog):
         root.addWidget(self.error_label)
 
         buttons = QHBoxLayout()
-        self.clear_btn = QPushButton("清空条件")
-        self.clear_btn.setProperty("role", "link")
-        self.clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.clear_btn.clicked.connect(self._clear_clicked)
-        buttons.addWidget(self.clear_btn)
         buttons.addStretch(1)
-        self.apply_btn = ActionButton("应用筛选")
+        self.apply_btn = ActionButton("应用")
         self.apply_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.apply_btn.clicked.connect(self._apply_clicked)
         buttons.addWidget(self.apply_btn)
@@ -160,10 +155,6 @@ class FilterDialog(QDialog):
             self.accept()
         else:
             self.error_label.setText(self.home.subtitle.text() or "价格请填写数字")
-
-    def _clear_clicked(self):
-        self.home._clear_filters()
-        self.accept()
 
 
 class HomePage(QWidget):
@@ -188,7 +179,6 @@ class HomePage(QWidget):
         self.min_price_input = self.filter_dialog.min_price_input
         self.max_price_input = self.filter_dialog.max_price_input
         self.apply_filter_btn = self.filter_dialog.apply_btn
-        self.clear_filter_btn = self.filter_dialog.clear_btn
         self._build()
         self.reload()
 
